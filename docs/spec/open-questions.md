@@ -1,0 +1,21 @@
+# Open questions
+
+Decisions the maintainer still has to make. Until one is decided, implement the stated interim choice.
+
+1. **USB VID/PID.** Not 03EB:6124 and not 1209:4D69. Options: request a PID from pid.codes (1209:xxxx, free for open
+   source hardware/firmware), or use the Aaru project's own IDs if it has any.
+   *Interim:* a pid.codes **test** PID, development builds only.
+2. **Greaseweazle `hw_model` / `hw_submodel`.** A value not used by Greaseweazle (1, 4, 7, 8 are taken), ideally agreed
+   with the Greaseweazle author so `gw info` can name the board.
+   *Interim:* 0xFE / 0x00.
+3. **USB strings.** Manufacturer ("Aaru"?) and exact product string (it must contain "gw-compat").
+   *Interim:* "Aaru" / "Maat (gw-compat)".
+4. **Version numbering.** Must be ≥ 0.31 to satisfy Greaseweazle hosts.
+   *Interim:* 1.0.
+5. **JP1/JP2.** Confirm on hardware how the jumpers reroute drive 1's motor/select, and adjust the bus mappings in
+   06-drive-control.md (6.1) if needed.
+6. **Power descriptor.** Measure the board's USB current draw (MCU + LEDs, drive powered separately) and set MaxPower
+   accordingly.
+   *Interim:* bus-powered, 100 mA.
+7. **Flippy support.** Stepping past track 0 (negative cylinders) is refused for now. Decide whether to support it.
+8. **Final newline in sources.** `.editorconfig` and `.clang-format` disagree (see AGENTS.md).
