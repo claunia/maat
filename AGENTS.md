@@ -1,0 +1,118 @@
+# AGENTS.md - AI Coding Agent Guidelines for Maat
+
+## Project Overview
+
+**Maat** is an open, **read-only** replacement firmware for KryoFlux "Rosalie" floppy controller boards, written for the
+[Aaru Data Preservation Suite](https://github.com/aaru-dps/Aaru). It turns the board into a flux reader that Aaru (and
+other Greaseweazle-protocol hosts) can drive without the proprietary firmware and software.
+
+- **Language:** C (C11), plus small amounts of ARM assembly where timing demands it
+- **Target:** Atmel/Microchip **AT91SAM7S256** (ARM7TDMI, ARMv4T, 256 KiB flash, 64 KiB SRAM, USB full speed),
+  18.432 MHz crystal
+- **Build system:** CMake (Ninja generator) with the `arm-none-eabi` GCC toolchain
+- **Host protocol:** the Greaseweazle protocol (public domain), so one host driver serves both KryoFlux and
+  Greaseweazle hardware
+- **License:** to be decided by the maintainer. Do not add a licence file or headers until it is chosen
+- **Author:** Natalia Portillo (claunia)
+
+## Clean-room rules (mandatory)
+
+Maat must be a clean-room implementation. The official KryoFlux firmware was reverse engineered **separately**, and only
+a behaviour-level specification comes out of that work.
+
+- **Write code only from:** the Maat specification (`docs/spec/`), the AT91SAM7S datasheet and Atmel application notes,
+  the published board schematics (for pin assignments), the Greaseweazle protocol documentation, and general knowledge.
+- **Never read, open, disassemble or decompile:** the official firmware (`firmware_kf_usb_rosalie.bin` or any other
+  version), the reverse-engineering workspace (Ghidra projects, decompiled listings, disassembly), or DTC/kdtc binaries.
+  Do not ask another agent to summarise them for you either.
+- **An agent that has seen the decompiled firmware must not write or edit Maat source code.** Such an agent may only
+  write or correct `docs/spec/`, describing *behaviour, protocol and hardware*: never code structure, function layout,
+  variable names or algorithms copied from the original.
+- If the specification is ambiguous, raise a question for the maintainer. Don't fill the gap from the original
+  firmware.
+- No code, tables or strings from the official firmware may appear in this repository.
+
+## Hardware Rules (mandatory)
+
+- **Read-only, always.** Never drive the write lines: **PA0 (/WDATE, TIOA0)** and **PA31 (/WGATE)** stay inputs with
+  pull-ups, and no write command exists. Write requests in the protocol return an error.
+- **RAM-only.** Maat is uploaded into SRAM through the SAM-BA boot ROM on every session. **Never write the internal
+  flash, and never set GPNVM bits**: the board must always boot the ROM, so other software keeps working.
+- **USB identity:** never enumerate as 03EB:6124 (Atmel's SAM-BA IDs, which the official firmware also uses). Use the
+  IDs the maintainer chooses, and a per-board serial number from the chip's unique ID.
+- **Reboot to bootloader** must exist: disconnect from USB, then perform a full processor reset so the board returns to
+  SAM-BA.
+- Boards from revision B onwards must work. READY (disk change) and the spare outputs to floppy pins 4/6 do not exist
+  on revision B, so treat them as optional.
+
+## Repository Structure (planned)
+
+| Path | Purpose |
+|---|---|
+| `docs/spec/` | Clean-room specification: the only source of truth for behaviour |
+| `cmake/` | Toolchain file for `arm-none-eabi`, helper modules |
+| `include/` | Register definitions, board pin map, shared headers |
+| `src/` | Firmware sources (startup, clocks, USB device, Greaseweazle protocol, drive control, flux capture) |
+| `ld/` | Linker scripts (SRAM-resident image) |
+| `tests/` | Host-side unit tests for code that doesn't need the hardware (encoders, protocol parsing, buffers) |
+| `tools/` | Host-side helpers (upload over SAM-BA, test utilities) |
+
+## Coding Style Guidelines
+
+`.editorconfig` and `.clang-format` (both copied from Aaru) are authoritative. Run `clang-format` on every C file you
+touch.
+
+- **Braces:** BSD/Allman style (braces on their own line, not indented). Empty braces open and close on the same line:
+  `{ }`
+- **Single-statement blocks:** no braces required
+- **Indentation:** 4 spaces, no tabs
+- **Line length:** 120 characters maximum
+- **Line endings:** UNIX (`\n`)
+- **Final newline:** `.editorconfig` says no final newline and `.clang-format` says to insert one (the same conflict
+  exists in Aaru). Follow whatever the maintainer resolves. Until then, leave files as `clang-format` outputs them.
+- **Blank lines:** no more than one consecutive blank line in new code
+- **No spaces after control keywords:** `if(condition)`, `for(…)`, `while(…)`, `switch(…)`
+- **Naming:** `snake_case` for functions and variables; `ALL_UPPER_CASE` for macros and constants; module prefixes for
+  public functions (`usb_`, `gw_`, `floppy_`, `flux_`, …)
+- **Types:** fixed-width types from `<stdint.h>` (`uint32_t`, …) for anything that touches hardware or the protocol;
+  `bool` from `<stdbool.h>`
+- **Registers:** access peripherals through `volatile` register definitions in `include/`, never through magic
+  addresses in the code
+- **Interrupts:** keep ISRs short; anything timing-critical (flux capture) must be measured and documented
+- **No dynamic allocation:** no `malloc`/`free`; all buffers are static and sized at build time
+- **No external runtime dependencies:** no vendor libraries or RTOS; only freestanding C and the toolchain's libgcc
+
+## Building
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
+cmake --build build
+```
+
+Host-side tests (when they exist) build separately with the native compiler:
+
+```bash
+cmake -S tests -B build-tests -G Ninja
+cmake --build build-tests && ctest --test-dir build-tests --output-on-failure
+```
+
+## Testing
+
+- Code that doesn't depend on the hardware (encoders, protocol parsing, ring buffers) gets host-side unit tests.
+- Hardware testing is done by the maintainer on real boards. Agents do not flash, upload to or reset hardware unless
+  asked to.
+- The reference for correct flux capture is the Gotek fixture set in Aaru's test corpus: dumps of HFE images whose
+  bitstream is known exactly.
+
+## Commits
+
+- One commit per individual change or step; keep commits focused and well described.
+- Commits are GPG-signed: run `git commit` directly, never hand over a commit script.
+- No `Co-Authored-By` trailers.
+
+## Related Work
+
+- Reverse-engineering findings are recorded outside this repository and turned into `docs/spec/` by an agent that is
+  not allowed to write code here (see Clean-room rules).
+- Aaru's design plan for KryoFlux support (`kryoflux-6.1-plan.md` in the Aaru repository) describes how Aaru will
+  detect boards, upload Maat and drive it.
