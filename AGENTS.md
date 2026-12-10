@@ -40,7 +40,8 @@ a behaviour-level specification comes out of that work.
 - **RAM-only.** Maat is uploaded into SRAM through the SAM-BA boot ROM on every session. **Never write the internal
   flash, and never set GPNVM bits**: the board must always boot the ROM, so other software keeps working.
 - **USB identity:** never enumerate as 03EB:6124 (Atmel's SAM-BA IDs, which the official firmware also uses). Use the
-  IDs the maintainer chooses, and a per-board serial number from the chip's unique ID.
+  IDs the maintainer chooses. The AT91SAM7S256 has no unique ID: the serial number comes from the image header, where
+  the host writes it before upload (`docs/spec/02-boot-and-memory.md`).
 - **Reboot to bootloader** must exist: disconnect from USB, then perform a full processor reset so the board returns to
   SAM-BA.
 - Boards from revision B onwards must work. READY (disk change) and the spare outputs to floppy pins 4/6 do not exist
