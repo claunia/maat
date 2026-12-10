@@ -1,0 +1,49 @@
+# CMake / Ninja build trees
+build/
+build-*/
+cmake-build-*/
+out/
+CMakeFiles/
+CMakeCache.txt
+CMakeUserPresets.json
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+install_manifest.txt
+compile_commands.json
+.ninja_deps
+.ninja_log
+build.ninja
+Makefile
+
+# Compiler and linker output
+*.o
+*.obj
+*.a
+*.d
+*.su
+*.elf
+*.axf
+*.bin
+*.hex
+*.srec
+*.map
+*.lst
+*.dis
+
+# Never commit the official firmware or anything derived from it (clean-room rule)
+firmware_kf_usb_rosalie*
+*rosalie*.bin
+
+# IDEs and editors
+.idea/
+.vscode/
+.vs/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+
+# AI agent local state
+.junie/
+.claude/
