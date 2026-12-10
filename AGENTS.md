@@ -12,7 +12,8 @@ other Greaseweazle-protocol hosts) can drive without the proprietary firmware an
 - **Build system:** CMake (Ninja generator) with the `arm-none-eabi` GCC toolchain
 - **Host protocol:** the Greaseweazle protocol (public domain), so one host driver serves both KryoFlux and
   Greaseweazle hardware
-- **License:** to be decided by the maintainer. Do not add a licence file or headers until it is chosen
+- **License:** GNU General Public License, version 3 or (at your option) any later version (GPL-3.0-or-later). The
+  full text is in `LICENSE`. New source files carry the SPDX identifier `GPL-3.0-or-later` in their header comment
 - **Author:** Natalia Portillo (claunia)
 
 ## Clean-room rules (mandatory)
