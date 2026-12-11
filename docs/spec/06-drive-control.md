@@ -20,7 +20,7 @@ to assert, 01-hardware.md).
 | 0 | pin 10 (PA23) |
 | 1 | pin 12 (PA11) |
 | 2 | pin 14 (PA10) |
-| 3 | pin 6 (PA14; Rev C+ only, MAY be supported) |
+| ≥ 3 | `ACK_BAD_UNIT` (a fourth unit would need pin 6, which Rev B boards don't have) |
 | motor (all units) | pin 16 (PA12) |
 
 These tables assume the board's JP1/JP2 jumpers in their default position. The jumpers reroute drive 1's motor and

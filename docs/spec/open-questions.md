@@ -20,18 +20,11 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
    *Interim:* bus-powered, 100 mA.
 7. **Flippy support.** Stepping past track 0 (negative cylinders) is refused for now. Decide whether to support it.
 8. **Final newline in sources.** `.editorconfig` and `.clang-format` disagree (see AGENTS.md).
-9. **SELECT unit range.** 04-protocol.md (4.2) says drive 0 or 1; 06-drive-control.md (6.1) gives the Shugart bus units
-   0–2 (3 optional).
-   *Interim:* 06-drive-control.md is followed: units 0–1 on the IBM PC bus, 0–2 on the Shugart bus, otherwise
-   `ACK_BAD_UNIT`. SELECT with no bus type set returns `ACK_NO_BUS`.
-10. **Cylinder after switching units.** 06-drive-control.md (6.4) lists "a deselect/select of another unit" among the
+9. **Cylinder after switching units.** 06-drive-control.md (6.4) lists "a deselect/select of another unit" among the
     causes of an unknown cylinder, and also says switching units doesn't lose the other unit's position.
     *Interim:* the position is kept per unit; it becomes unknown on RESET, on a bus type change and on an aborted seek.
-11. **SWITCH_FW_MODE answer.** Greaseweazle's header says the device sends no response on success; 04-protocol.md says
-    ACK, then reset. Mode values are those of the header: 0 = bootloader, 1 = normal.
-    *Interim:* the ACK is sent, then the board returns to SAM-BA.
-12. **NOCLICK_STEP away from cylinder 0.** Not specified.
+10. **NOCLICK_STEP away from cylinder 0.** Not specified.
     *Interim:* seek to cylinder 0 first, then send the outward step.
-13. **Capture arrangement.** 05-flux-capture.md (5.1) suggests resetting the counter on every edge. Maat lets the
+11. **Capture arrangement.** 05-flux-capture.md (5.1) suggests resetting the counter on every edge. Maat lets the
     counter run free and subtracts consecutive captures, so a late interrupt merges intervals without losing time. It
     needs register B loaded on the rising edge of each pulse. Say so in 5.1 if this is to be the reference.

@@ -24,12 +24,12 @@ Maat implements, how, and with which values.
 | 3 | HEAD | **yes**: 0 or 1; anything else → `ACK_BAD_COMMAND` |
 | 4 | SET_PARAMS | **yes**: index 0 (`PARAMS_DELAYS`) only |
 | 5 | GET_PARAMS | **yes**: index 0 only |
-| 6 | MOTOR | **yes**: drive 0 or 1 |
+| 6 | MOTOR | **yes**: any unit of the bus type (06-drive-control.md, 6.1); otherwise `ACK_BAD_UNIT`. No bus type set → `ACK_NO_BUS` |
 | 7 | READ_FLUX | **yes** (05-flux-capture.md) |
 | 8 | WRITE_FLUX | **refused** → `ACK_WRPROT`. No data is accepted after the refusal; the host doesn't send any after a non-zero ACK |
 | 9 | GET_FLUX_STATUS | **yes**: returns the status of the last READ_FLUX in the ACK byte |
-| 11 | SWITCH_FW_MODE | `FW_MODE_BOOTLOADER` → ACK, then return to SAM-BA (02-boot-and-memory.md, 2.4). `FW_MODE_NORMAL` → `ACK_OKAY`, no effect |
-| 12 | SELECT | **yes**: drive 0 or 1; otherwise `ACK_BAD_UNIT` |
+| 11 | SWITCH_FW_MODE | `FW_MODE_BOOTLOADER` (0) → **`ACK_OKAY` is sent first**, then the board returns to SAM-BA (02-boot-and-memory.md, 2.4). Hosts MAY rely on the ACK. (Greaseweazle's header says its devices send no response here; Maat deliberately does.) `FW_MODE_NORMAL` (1) → `ACK_OKAY`, no effect. Any other mode → `ACK_BAD_COMMAND` |
+| 12 | SELECT | **yes**: units 0–1 on the IBM PC bus, 0–2 on the Shugart bus (06-drive-control.md, 6.1); otherwise `ACK_BAD_UNIT`. No bus type set → `ACK_NO_BUS` |
 | 13 | DESELECT | **yes** |
 | 14 | SET_BUS_TYPE | **yes**: `BUS_IBMPC` and `BUS_SHUGART`; `BUS_NONE` deselects everything. Anything else → `ACK_BAD_COMMAND` |
 | 15 | SET_PIN | **restricted** (4.5) |
