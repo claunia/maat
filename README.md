@@ -31,6 +31,9 @@ Ma'at runs on real hardware and has been checked against known disk images and a
   consecutive three-revolution reads (41 million transitions) without a single lost transition, and
   `gw read --format ibm.1440` read a 1.44 MiB disk on the first pass, byte-identical to an image of the same disk made
   with other hardware.
+- With that drive, the drive control behaves as it should: motor on and off with spin-up delay, the command watchdog,
+  seeks across the whole disk with recalibration from an unknown position, disk change (latched on eject, cleared by
+  the no-click step), write protect, and drive off when the host suspends the USB port.
 - Greaseweazle's own host tools work with it: `gw info`, `gw bandwidth` and `gw read`.
 
 Not tested yet:
@@ -39,7 +42,9 @@ Not tested yet:
   unit 1. It uses cable pins 12 and 16, which the board's JP2 and JP1 jumpers connect to the firmware only on pins
   1–2.
 - Real drives on the Shugart bus (a straight cable). Shugart unit 2 was checked with a Gotek.
-- Board revisions other than the one it was developed on. Revision B and later are meant to work.
+- Board revisions other than the one it was developed on (revision C or later; it has the disk change line).
+  Revision B and later are meant to work.
+- Real drives at DD, and 5.25" drives. DD was checked with a Gotek only.
 - Data rates above HD (ED, 1 Mbit/s).
 - Hosts other than Linux.
 
