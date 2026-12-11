@@ -109,6 +109,10 @@ cmake --build build-tools
   The board must be in SAM-BA: press RESET if it runs the official firmware.
 - `build-tools/maat_test <action>...` speaks the Greaseweazle protocol to a running Maat (`info`, `seek`, `read`,
   `bw`, ..., and `bootloader` to return to SAM-BA). Run it without arguments for the list.
+- `build-tools/maat_hfecmp <image.hfe> <cyl>:<head>:<events>...` compares flux captured with
+  `maat_test read <revs> <events>` against the HFE image the Gotek was serving, interval by interval. It is the
+  reference check for flux capture; exit status 0 means every interval matches. For example:
+  `maat_test bus 1 select 0 motor 0 1 seek 40 head 0 read 3 t.txt && maat_hfecmp DSKA0080.HFE 40:0:t.txt`
 - `tools/99-maat.rules` is a udev rule that gives the `floppy` group access to the board.
 
 ## Testing

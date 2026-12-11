@@ -26,3 +26,8 @@ maat_add_tool(maat_upload maat_upload.c)
 
 # Greaseweazle-protocol test client.
 maat_add_tool(maat_test maat_test.c)
+
+# Compares captured flux with the HFE image a Gotek was serving. No USB.
+add_executable(maat_hfecmp maat_hfecmp.c)
+target_compile_options(maat_hfecmp PRIVATE -Wall -Wextra -O2)
+target_link_libraries(maat_hfecmp PRIVATE m)
