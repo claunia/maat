@@ -2,6 +2,7 @@
 #ifndef MAAT_REG_PMC_H
 #define MAAT_REG_PMC_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* AT91SAM7S256 Power Management Controller (datasheet Atmel doc6175, PMC chapter). */
@@ -24,6 +25,7 @@ typedef struct
     uint32_t reserved3[3];
     uint32_t PMC_PCK0;   /* 0x40 Programmable clock 0 */
     uint32_t PMC_PCK1;   /* 0x44 Programmable clock 1 */
+    uint32_t PMC_PCK2;   /* 0x48 Programmable clock 2 */
     uint32_t reserved4[5];
     uint32_t PMC_IER;    /* 0x60 Interrupt enable */
     uint32_t PMC_IDR;    /* 0x64 Interrupt disable */
@@ -31,7 +33,10 @@ typedef struct
     uint32_t PMC_IMR;    /* 0x6C Interrupt mask */
 } pmc_regs_t;
 
-#define PMC ((pmc_regs_t *)0xFFFFFC00U)
+#define PMC ((volatile pmc_regs_t *)0xFFFFFC00U)
+
+/* PMC_SCER / PMC_SCDR / PMC_SCSR bits */
+#define PMC_SCER_UDP (1u << 7) /* USB device port clock (UDPCK) */
 
 /* CKGR_MOR fields */
 #define CKGR_MOR_MOSCEN      (1u << 0)
@@ -50,6 +55,7 @@ typedef struct
 #define CKGR_PLLR_USBDIV(n)   (((n) & 0x3u) << 28)
 
 /* PMC_MCKR fields */
+#define PMC_MCKR_CSS_MASK     3u
 #define PMC_MCKR_CSS_SLOW     0u
 #define PMC_MCKR_CSS_MAIN     1u
 #define PMC_MCKR_CSS_PLL      3u
@@ -63,5 +69,11 @@ typedef struct
 #define PID_TC0  12u
 #define PID_TC1  13u
 #define PID_TC2  14u
+
+_Static_assert(offsetof(pmc_regs_t, CKGR_MOR) == 0x20, "CKGR_MOR offset");
+_Static_assert(offsetof(pmc_regs_t, CKGR_PLLR) == 0x2C, "CKGR_PLLR offset");
+_Static_assert(offsetof(pmc_regs_t, PMC_MCKR) == 0x30, "PMC_MCKR offset");
+_Static_assert(offsetof(pmc_regs_t, PMC_IER) == 0x60, "PMC_IER offset");
+_Static_assert(offsetof(pmc_regs_t, PMC_SR) == 0x68, "PMC_SR offset");
 
 #endif /* MAAT_REG_PMC_H */

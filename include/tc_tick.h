@@ -17,4 +17,11 @@ uint32_t tick_ms_now(void);
  * difference as signed. */
 bool tick_ms_elapsed(uint32_t deadline_ms);
 
+/* Liveness check-in. When the firmware is built with MAAT_DEADMAN_MS, the
+ * tick interrupt returns the board to SAM-BA if nothing has called this
+ * for that many milliseconds (docs/spec/02-boot-and-memory.md, 2.5 allows
+ * such a watchdog). Every wait in the firmware goes through
+ * usb_bulk_poll(), which calls it. Without the option it does nothing. */
+void deadman_kick(void);
+
 #endif /* MAAT_TC_TICK_H */

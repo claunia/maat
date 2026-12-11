@@ -102,6 +102,20 @@ _reset:
     msr     cpsr_c, r0
     ldr     sp, =__fiq_stack_top__
 
+    /* Abort and undefined modes share that stack: a fault never returns
+     * (see the fault handlers below), and the FIQ handler uses no stack. */
+    mrs     r0, cpsr
+    bic     r0, r0, #0x1F
+    orr     r0, r0, #0xD7          /* ABT, I=1, F=1 */
+    msr     cpsr_c, r0
+    ldr     sp, =__fiq_stack_top__
+
+    mrs     r0, cpsr
+    bic     r0, r0, #0x1F
+    orr     r0, r0, #0xDB          /* UND, I=1, F=1 */
+    msr     cpsr_c, r0
+    ldr     sp, =__fiq_stack_top__
+
     /* Set up the IRQ-mode stack pointer. */
     mrs     r0, cpsr
     bic     r0, r0, #0x1F
@@ -140,19 +154,17 @@ bss_zero_done:
  * state. */
 
     .global _fault_undef
-_fault_undef:
-    b       boot_to_samba
-
     .global _fault_swi
-_fault_swi:
-    b       boot_to_samba
-
     .global _fault_prefetch
-_fault_prefetch:
-    b       boot_to_samba
-
     .global _fault_data
+_fault_undef:
+_fault_swi:
+_fault_prefetch:
 _fault_data:
+    /* Back to SVC mode with IRQ and FIQ masked and a fresh stack: nothing
+     * of the interrupted context is needed any more. */
+    msr     cpsr_c, #0xD3
+    ldr     sp, =__svc_stack_top__
     b       boot_to_samba
 
 /* ---- IRQ wrapper ----
@@ -168,8 +180,12 @@ _fault_data:
 
     .global _irq_handler
 _irq_handler:
+    /* The handlers are C functions: they preserve r4-r11 themselves, so
+     * only the caller-saved registers go on the IRQ stack. Six words
+     * keep the stack 8-byte aligned, as the procedure call standard
+     * requires. Interrupts don't nest. */
     sub     lr, lr, #4
-    stmfd   sp!, {r0-r12, lr}
+    stmfd   sp!, {r0-r3, r12, lr}
 
     ldr     r0, =AIC_IVR
     ldr     r1, [r0]                /* read AIC_IVR: acknowledges + fetches handler address */
@@ -177,11 +193,9 @@ _irq_handler:
     bx      r1                      /* call the driver's handler; it returns here */
 
     ldr     r0, =AIC_EOICR
-    mov     r1, #0
-    str     r1, [r0]
+    str     r0, [r0]                /* any value written ends the interrupt */
 
-    ldmfd   sp!, {r0-r12, lr}
-    subs    pc, lr, #0
+    ldmfd   sp!, {r0-r3, r12, pc}^
 
 /* ---- FIQ handler ----
  *

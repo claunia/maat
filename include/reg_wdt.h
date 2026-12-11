@@ -16,7 +16,7 @@ typedef struct
     uint32_t WDT_SR; /* 0x08 Status */
 } wdt_regs_t;
 
-#define WDT ((wdt_regs_t *)0xFFFFFD40U)
+#define WDT ((volatile wdt_regs_t *)0xFFFFFD40U)
 
 #define WDT_CR_KEY   0xA5000000u
 #define WDT_CR_WDRSTT (1u << 0)

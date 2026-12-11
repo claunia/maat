@@ -2,6 +2,7 @@
 #ifndef MAAT_REG_UDP_H
 #define MAAT_REG_UDP_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* AT91SAM7S256 USB Device Port. Endpoints 0-3; EP1 and EP2 are dual-banked
@@ -24,12 +25,13 @@ typedef struct
     uint32_t UDP_RST_EP;            /* 0x28 Reset endpoint */
     uint32_t reserved2;
     uint32_t UDP_CSR[UDP_NUM_ENDPOINTS]; /* 0x30 Endpoint control/status */
+    uint32_t reserved3[4];
     uint32_t UDP_FDR[UDP_NUM_ENDPOINTS]; /* 0x50 Endpoint FIFO data */
-    uint32_t reserved3;
+    uint32_t reserved4[5];
     uint32_t UDP_TXVC;              /* 0x74 Transceiver control */
 } udp_regs_t;
 
-#define UDP ((udp_regs_t *)0xFFFB0000U)
+#define UDP ((volatile udp_regs_t *)0xFFFB0000U)
 
 /* UDP_GLB_STAT */
 #define UDP_GLB_STAT_FADDEN (1u << 0)
@@ -79,5 +81,11 @@ typedef struct
 /* UDP_TXVC */
 #define UDP_TXVC_TXVDIS (1u << 8)
 #define UDP_TXVC_PUON   (1u << 9)
+
+_Static_assert(offsetof(udp_regs_t, UDP_ISR) == 0x1C, "UDP_ISR offset");
+_Static_assert(offsetof(udp_regs_t, UDP_RST_EP) == 0x28, "UDP_RST_EP offset");
+_Static_assert(offsetof(udp_regs_t, UDP_CSR) == 0x30, "UDP_CSR offset");
+_Static_assert(offsetof(udp_regs_t, UDP_FDR) == 0x50, "UDP_FDR offset");
+_Static_assert(offsetof(udp_regs_t, UDP_TXVC) == 0x74, "UDP_TXVC offset");
 
 #endif /* MAAT_REG_UDP_H */

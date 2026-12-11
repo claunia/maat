@@ -2,6 +2,7 @@
 #ifndef MAAT_REG_PIO_H
 #define MAAT_REG_PIO_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* AT91SAM7S256 PIO Controller A (only PIO controller on this part). */
@@ -45,6 +46,14 @@ typedef struct
     uint32_t PIO_OWSR;   /* 0xA8 Output write status */
 } pio_regs_t;
 
-#define PIOA ((pio_regs_t *)0xFFFFF400U)
+#define PIOA ((volatile pio_regs_t *)0xFFFFF400U)
+
+_Static_assert(offsetof(pio_regs_t, PIO_OER) == 0x10, "PIO_OER offset");
+_Static_assert(offsetof(pio_regs_t, PIO_SODR) == 0x30, "PIO_SODR offset");
+_Static_assert(offsetof(pio_regs_t, PIO_PDSR) == 0x3C, "PIO_PDSR offset");
+_Static_assert(offsetof(pio_regs_t, PIO_ISR) == 0x4C, "PIO_ISR offset");
+_Static_assert(offsetof(pio_regs_t, PIO_PPUER) == 0x64, "PIO_PPUER offset");
+_Static_assert(offsetof(pio_regs_t, PIO_BSR) == 0x74, "PIO_BSR offset");
+_Static_assert(offsetof(pio_regs_t, PIO_OWER) == 0xA0, "PIO_OWER offset");
 
 #endif /* MAAT_REG_PIO_H */

@@ -14,7 +14,7 @@ typedef struct
     uint32_t RSTC_MR; /* 0x08 Mode */
 } rstc_regs_t;
 
-#define RSTC ((rstc_regs_t *)0xFFFFFD00U)
+#define RSTC ((volatile rstc_regs_t *)0xFFFFFD00U)
 
 #define RSTC_KEY            0xA5000000u
 #define RSTC_CR_PROCRST     (1u << 0)

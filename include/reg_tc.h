@@ -2,12 +2,13 @@
 #ifndef MAAT_REG_TC_H
 #define MAAT_REG_TC_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* AT91SAM7S256 Timer/Counter channel. TC0, TC1 and TC2 share this layout,
- * each at its own base address; TC2's TIOA input is PA26 (flux capture,
- * not configured in this pass). Maat uses one channel (tc_tick.c) for a
- * millisecond tick. */
+ * each at its own base address. TC1 is the millisecond tick (tc_tick.c),
+ * TC0 the microsecond delay timer and TC2, whose TIOA input is PA26,
+ * captures flux. */
 
 typedef struct
 {
@@ -24,9 +25,9 @@ typedef struct
     uint32_t TC_IMR;   /* 0x2C Interrupt mask */
 } tc_channel_t;
 
-#define TC0 ((tc_channel_t *)0xFFFA0000U)
-#define TC1 ((tc_channel_t *)0xFFFA0040U)
-#define TC2 ((tc_channel_t *)0xFFFA0080U)
+#define TC0 ((volatile tc_channel_t *)0xFFFA0000U)
+#define TC1 ((volatile tc_channel_t *)0xFFFA0040U)
+#define TC2 ((volatile tc_channel_t *)0xFFFA0080U)
 
 /* TC_BMR / TC block control register, shared by the three channels. */
 #define TC_BCR (*(volatile uint32_t *)0xFFFA00C0U)
@@ -47,12 +48,24 @@ typedef struct
 #define TC_CMR_WAVSEL_UP_RC   (2u << 13) /* up mode, reset on RC compare */
 #define TC_CMR_CPCTRG         (1u << 14) /* RC compare resets the counter */
 
+/* TC_CMR fields (capture mode, WAVE = 0, used by flux capture) */
+#define TC_CMR_ETRGEDG_FALLING (2u << 8)  /* external trigger on a falling edge */
+#define TC_CMR_ABETRG          (1u << 10) /* TIOA is the external trigger */
+#define TC_CMR_LDRA_FALLING    (2u << 16) /* load RA on a falling edge of TIOA */
+
 /* TC_SR / TC_IER / TC_IDR / TC_IMR bits */
-#define TC_SR_COVFS  (1u << 0) /* counter overflow */
-#define TC_SR_LDRAS  (1u << 1) /* RA loaded */
-#define TC_SR_LDRBS  (1u << 2) /* RB loaded */
-#define TC_SR_CPAS   (1u << 3) /* RA compare */
-#define TC_SR_CPBS   (1u << 4) /* RB compare */
-#define TC_SR_CPCS   (1u << 5) /* RC compare */
+#define TC_SR_COVFS (1u << 0) /* counter overflow */
+#define TC_SR_LOVRS (1u << 1) /* load overrun: RA loaded twice without being read */
+#define TC_SR_CPAS  (1u << 2) /* RA compare */
+#define TC_SR_CPBS  (1u << 3) /* RB compare */
+#define TC_SR_CPCS  (1u << 4) /* RC compare */
+#define TC_SR_LDRAS (1u << 5) /* RA loaded */
+#define TC_SR_LDRBS (1u << 6) /* RB loaded */
+#define TC_SR_ETRGS (1u << 7) /* external trigger */
+
+_Static_assert(offsetof(tc_channel_t, TC_CV) == 0x10, "TC_CV offset");
+_Static_assert(offsetof(tc_channel_t, TC_RC) == 0x1C, "TC_RC offset");
+_Static_assert(offsetof(tc_channel_t, TC_SR) == 0x20, "TC_SR offset");
+_Static_assert(offsetof(tc_channel_t, TC_IMR) == 0x2C, "TC_IMR offset");
 
 #endif /* MAAT_REG_TC_H */

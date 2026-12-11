@@ -26,11 +26,11 @@ set(CMAKE_C_EXTENSIONS OFF)
 set(MAAT_CPU_FLAGS "-mcpu=arm7tdmi -marm")
 
 set(CMAKE_C_FLAGS_INIT
-    "${MAAT_CPU_FLAGS} -ffreestanding -fno-builtin -fno-common -ffunction-sections -fdata-sections -Wall -Wextra")
+    "${MAAT_CPU_FLAGS} -Os -g -ffreestanding -fno-builtin -fno-common -ffunction-sections -fdata-sections -fno-delete-null-pointer-checks -Wall -Wextra")
 set(CMAKE_ASM_FLAGS_INIT "${MAAT_CPU_FLAGS} -x assembler-with-cpp")
 
 set(CMAKE_EXE_LINKER_FLAGS_INIT
-    "${MAAT_CPU_FLAGS} -nostdlib -nostartfiles -Wl,--gc-sections -Wl,--build-id=none -lgcc")
+    "${MAAT_CPU_FLAGS} -nostdlib -nostartfiles -Wl,--gc-sections -Wl,--build-id=none -Wl,--no-warn-rwx-segments")
 
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)

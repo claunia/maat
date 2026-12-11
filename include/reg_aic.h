@@ -2,6 +2,7 @@
 #ifndef MAAT_REG_AIC_H
 #define MAAT_REG_AIC_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* AT91SAM7S256 Advanced Interrupt Controller. 32 sources (0..31). */
@@ -32,21 +33,32 @@ typedef struct
     uint32_t AIC_FFSR;                /* 0x148 Fast forcing status */
 } aic_regs_t;
 
-#define AIC ((aic_regs_t *)0xFFFFF000U)
+#define AIC ((volatile aic_regs_t *)0xFFFFF000U)
 
 /* AIC_SMR fields */
 #define AIC_SMR_PRIOR(p)      ((p) & 0x7u)
-#define AIC_SRCTYPE_HIGH_LEVEL        (0u << 5)
-#define AIC_SRCTYPE_EXT_HIGH_LEVEL    (0u << 5)
-#define AIC_SRCTYPE_POSITIVE_EDGE     (3u << 5)
+/* Internal sources: level or edge. External sources (FIQ, IRQ0, IRQ1):
+ * low level, falling edge, high level or rising edge. */
 #define AIC_SRCTYPE_INT_LEVEL_SENSITIVE (0u << 5)
 #define AIC_SRCTYPE_INT_EDGE_TRIGGERED  (1u << 5)
+#define AIC_SRCTYPE_EXT_LOW_LEVEL       (0u << 5)
+#define AIC_SRCTYPE_EXT_NEGATIVE_EDGE   (1u << 5)
+#define AIC_SRCTYPE_EXT_HIGH_LEVEL      (2u << 5)
+#define AIC_SRCTYPE_EXT_POSITIVE_EDGE   (3u << 5)
 
 /* Interrupt source IDs used by Maat (subset; matches reg_pmc.h PID_*). */
+#define AIC_SRC_FIQ  0u
 #define AIC_SRC_PIOA 2u
 #define AIC_SRC_UDP  11u
 #define AIC_SRC_TC0  12u
 #define AIC_SRC_TC1  13u
 #define AIC_SRC_TC2  14u
+#define AIC_SRC_IRQ1 31u
+
+_Static_assert(offsetof(aic_regs_t, AIC_SVR) == 0x80, "AIC_SVR offset");
+_Static_assert(offsetof(aic_regs_t, AIC_IVR) == 0x100, "AIC_IVR offset");
+_Static_assert(offsetof(aic_regs_t, AIC_IECR) == 0x120, "AIC_IECR offset");
+_Static_assert(offsetof(aic_regs_t, AIC_EOICR) == 0x130, "AIC_EOICR offset");
+_Static_assert(offsetof(aic_regs_t, AIC_FFER) == 0x140, "AIC_FFER offset");
 
 #endif /* MAAT_REG_AIC_H */
