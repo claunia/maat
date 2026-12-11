@@ -1,0 +1,135 @@
+# Maat
+
+Maat is an open, **read-only** replacement firmware for KryoFlux floppy controller boards. It turns the board into a
+flux reader that speaks the [Greaseweazle](https://github.com/keirf/greaseweazle) protocol, so the
+[Aaru Data Preservation Suite](https://github.com/aaru-dps/Aaru) and other Greaseweazle hosts can use it without the
+proprietary firmware and software.
+
+It is a clean-room implementation: it was written from a behaviour-level specification (`docs/spec/`), the
+AT91SAM7S datasheet, the published board schematics and the public Greaseweazle protocol. No code from the official
+firmware is in this repository.
+
+Maat is not affiliated with, or endorsed by, the makers of KryoFlux or Greaseweazle.
+
+## What it does, and what it never does
+
+- **Reads flux.** Every transition on the drive's read-data line is timestamped by hardware at 24 027 428 Hz
+  (41.6 ns) and streamed to the host, with index pulses, in Greaseweazle's stream format.
+- **Controls the drive.** Bus type (IBM PC or Shugart), select, motor, head, seek, with the usual timing parameters.
+- **Never writes to a disk.** The write-data and write-gate lines are never driven, and write commands are refused.
+  There is no build option that changes this.
+- **Never touches the board's flash.** Maat is uploaded into RAM through the board's SAM-BA boot ROM for each
+  session, and it can hand the board back to SAM-BA on command. The board keeps working with any other software.
+
+## Status
+
+Maat runs on real hardware and has been checked against known disk images:
+
+- Flux read from a Gotek serving HFE images matches the images exactly, at DD (250 kbit/s) and HD (500 kbit/s): every
+  interval between transitions, over more than a million intervals, with no capture overrun.
+- Greaseweazle's own host tools work with it: `gw info`, `gw bandwidth` and `gw read` (whole 720 KiB and 1.44 MiB
+  disks, every sector found).
+
+Not tested yet:
+
+- Real floppy drives. So far only a Gotek emulator on a PC cable was used. Shugart units 0 and 1, the shared Shugart
+  motor line, IBM PC unit 1 and the effect of the board's JP1/JP2 jumpers are unverified.
+- Board revisions other than the one it was developed on. Revision B and later are meant to work.
+- Data rates above HD (ED, 1 Mbit/s).
+- Hosts other than Linux.
+
+The USB product ID and the Greaseweazle hardware model number are provisional. See `docs/spec/open-questions.md`.
+
+## Hardware
+
+- A KryoFlux board (Atmel AT91SAM7S256), revision B or later.
+- The board must be in its SAM-BA boot ROM to receive Maat. It is after power-up or after pressing its RESET button.
+  If the official firmware has been loaded since, press RESET.
+- If your board has the `E_/WGATE` jumper (revision D and later), leave it open: write gate is then disconnected in
+  hardware as well.
+
+## Building
+
+You need CMake, Ninja, the `arm-none-eabi` GCC toolchain and Python 3. The host tools also need libusb-1.0.
+
+```bash
+# Firmware: produces build/maat.bin
+cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
+cmake --build build
+
+# Host tools
+cmake -S tools -B build-tools -G Ninja
+cmake --build build-tools
+
+# Unit tests (no hardware needed)
+cmake -S tests -B build-tests -G Ninja
+cmake --build build-tests && ctest --test-dir build-tests --output-on-failure
+```
+
+## Using it
+
+On Linux, install `tools/99-maat.rules` in `/etc/udev/rules.d/` first. It gives the `floppy` group access to the
+board, both in SAM-BA and when it runs Maat.
+
+Upload and start Maat:
+
+```bash
+build-tools/maat_upload -s MYBOARD01 build/maat.bin
+```
+
+The `-s` option sets the USB serial number; the chip has none of its own. The board then appears as USB device
+`fefa:0001`, "Maat (gw-compat)", with a serial port.
+
+Use it with Greaseweazle's host tools:
+
+```bash
+gw info --device /dev/ttyACM0
+gw read --device /dev/ttyACM0 --drive a --format ibm.1440 disk.img
+```
+
+Or with the test client that comes with Maat:
+
+```bash
+build-tools/maat_test info
+build-tools/maat_test bus 1 select 0 motor 0 1 seek 0 read 2
+build-tools/maat_test bootloader      # give the board back to SAM-BA
+```
+
+Run `maat_test` without arguments for the full list of actions.
+
+### Things to know
+
+- `gw info` shows the model as "Unknown (0xFE00)" until Maat has a model number of its own.
+- `gw update` does not apply: Maat lives in RAM, and a new version is simply uploaded.
+- A read ends with a flux overflow error if the host can't keep up, or if two transitions came too close together to
+  be captured separately (closer than about 0.8 µs). Maat reports that instead of delivering flux it can't vouch for.
+- If Maat stops responding for 3 seconds, the board resets itself into SAM-BA.
+
+## Checking a board against a known image
+
+With a Gotek serving an HFE image, `maat_hfecmp` compares what Maat read with the image itself:
+
+```bash
+build-tools/maat_test bus 1 select 0 motor 0 1 seek 40 head 0 read 3 track.txt
+build-tools/maat_hfecmp image.hfe 40:0:track.txt
+```
+
+It exits with status 0 only if every flux interval matches.
+
+## Documentation
+
+- `docs/spec/` is the specification the firmware is written from: hardware, boot, USB, protocol, flux capture, drive
+  control, and how a host uploads the image.
+- `docs/spec/open-questions.md` lists the decisions still open.
+- `AGENTS.md` has the rules for contributors, human or AI, including the clean-room rules.
+
+## Contributing
+
+The clean-room rules are strict: anyone who has seen the official firmware's code, in any form, must not write or
+edit Maat's source code. Read `AGENTS.md` before sending changes.
+
+## License
+
+GNU General Public License, version 3 or (at your option) any later version. See `LICENSE`.
+
+Copyright © Natalia Portillo.
