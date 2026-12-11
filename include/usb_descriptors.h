@@ -12,6 +12,14 @@
 #define USB_EP_BULK_IN   2 /* dual-banked, data interface */
 #define USB_EP_NOTIFY    3 /* interrupt IN, comm interface */
 
+/* The AT91SAM7S UDP's endpoint 0 FIFO holds 8 bytes (datasheet, UDP
+ * endpoint description table). */
+#define USB_EP0_MAX_PACKET 8u
+#define USB_BULK_MAX_PACKET 64u
+
+/* Longest string descriptor: the 31-character serial number. */
+#define USB_STRING_DESC_MAX (2u + 2u * 31u)
+
 #define USB_STRING_IDX_LANG         0
 #define USB_STRING_IDX_MANUFACTURER 1
 #define USB_STRING_IDX_PRODUCT      2
@@ -36,7 +44,7 @@ typedef struct __attribute__((packed))
 extern const usb_full_config_descriptor_t usb_full_config_descriptor;
 
 /* Builds a USB string descriptor (UTF-16LE) for the given index into
- * `out` (caller-provided buffer, at least 2 + 2*64 bytes). Returns the
+ * `out` (caller-provided buffer of USB_STRING_DESC_MAX bytes). Returns the
  * descriptor length (bLength), or 0 if the index doesn't exist. Index 0
  * is the language-ID descriptor; index USB_STRING_IDX_SERIAL is built
  * from the image header's serial field (image_header_get()), not a

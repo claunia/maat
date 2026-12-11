@@ -2,6 +2,8 @@
 
 #include <stdint.h>
 
+#include "cpu.h"
+#include "floppy.h"
 #include "pinmap.h"
 #include "pio_signals.h"
 #include "reg_rstc.h"
@@ -23,11 +25,12 @@ static void busy_wait_at_least_20ms(void)
 
 void boot_to_samba(void)
 {
-    /* Drive control (deselect/motors off) is not implemented in this
-     * pass; the next milestone must call into it here before disabling
-     * the output buffers. */
+    /* May be called from the main loop, an interrupt or a fault. */
+    cpu_interrupts_disable();
 
-    pio_deassert(PIN_ENABLE_OUT); /* ENABLE_OUT high: disable output buffers */
+    /* Drives deselected, motors off, then the output buffers disabled. */
+    floppy_emergency_off();
+    pio_deassert(PIN_ENABLE_OUT);
 
     pio_deassert(PIN_DP_PUP); /* PA16 high = detached */
 

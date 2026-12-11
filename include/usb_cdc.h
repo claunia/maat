@@ -13,9 +13,13 @@
 /* ---- Standard requests Maat must handle (03-usb.md, 3.2) ---- */
 
 #define USB_REQ_GET_STATUS        0x00u
+#define USB_REQ_CLEAR_FEATURE     0x01u
 #define USB_REQ_SET_ADDRESS       0x05u
 #define USB_REQ_GET_DESCRIPTOR    0x06u
+#define USB_REQ_GET_CONFIGURATION 0x08u
 #define USB_REQ_SET_CONFIGURATION 0x09u
+#define USB_REQ_GET_INTERFACE     0x0Au
+#define USB_REQ_SET_INTERFACE     0x0Bu
 
 /* ---- CDC class requests (03-usb.md, 3.2) ---- */
 

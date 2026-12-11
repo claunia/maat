@@ -11,6 +11,9 @@ add_executable(maat
     pio/pio_init.c
     aic/aic_init.c
     timer/tc_tick.c
+    timer/delay.c
+    floppy/floppy_bus.c
+    floppy/floppy.c
     usb/udp_core.c
     usb/usb_descriptors.c
     usb/usb_control.c
@@ -21,10 +24,23 @@ add_executable(maat
     gw/gw_dispatch.c
     led/led_status.c
     flux/flux_encode.c
+    flux/flux_capture.c
     main.c
 )
 
 target_include_directories(maat PRIVATE ${CMAKE_SOURCE_DIR}/include)
+
+# libgcc supplies the integer division helpers the ARM7TDMI has no
+# instructions for. It must come after the objects on the link line.
+target_link_libraries(maat PRIVATE gcc)
+
+# Bring-up safety net: if the main loop stops running for this many
+# milliseconds, the board resets into SAM-BA instead of needing its RESET
+# button (src/timer/tc_tick.c). 0 disables it.
+set(MAAT_DEADMAN_MS 3000 CACHE STRING "Main-loop deadman timeout in ms, 0 = off")
+if(MAAT_DEADMAN_MS GREATER 0)
+    target_compile_definitions(maat PRIVATE MAAT_DEADMAN_MS=${MAAT_DEADMAN_MS}u)
+endif()
 
 set_target_properties(maat PROPERTIES
     SUFFIX ".elf"

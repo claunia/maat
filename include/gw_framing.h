@@ -15,6 +15,7 @@
  */
 
 #define GW_FRAME_MAX_ARGS 62u /* 64-byte USB packet minus cmd/len */
+#define GW_FRAME_MAX_LEN  (GW_FRAME_MAX_ARGS + 2u)
 
 typedef struct
 {
@@ -34,12 +35,11 @@ typedef enum
  * Attempts to parse one frame from buf[0..available). On INCOMPLETE,
  * *consumed is 0 (and the caller should feed more bytes before
  * retrying). On OK or BAD_COMMAND, *consumed is how many bytes made up
- * this frame (so the caller can drop them from its input buffer) -- the
- * exception is a malformed length (len < 2), which cannot be used to
- * determine a frame boundary: *consumed is 1, so the caller resyncs one
- * byte at a time (04-protocol.md relies on BAUD_CLEAR_COMMS for the host
- * to force a resync; this is Maat's side of not locking up for a
- * len-less-than-2 byte that was never reset through that channel).
+ * this frame (so the caller can drop them from its input buffer). The
+ * exception is a length that can't be a frame (below 2, or more than
+ * GW_FRAME_MAX_LEN): no boundary can be found after it, so *consumed is
+ * everything available and the host resynchronises with
+ * BAUD_CLEAR_COMMS (04-protocol.md, 4.1).
  */
 gw_parse_result_t gw_framing_parse(const uint8_t *buf, uint32_t available, gw_frame_t *out, uint32_t *consumed);
 

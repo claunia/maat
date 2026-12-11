@@ -42,3 +42,7 @@ maat_add_test(test_ring_buffer
 maat_add_test(test_usb_descriptors
     test_usb_descriptors.c
     ${MAAT_SRC_DIR}/usb/usb_descriptors.c)
+
+maat_add_test(test_floppy_bus
+    test_floppy_bus.c
+    ${MAAT_SRC_DIR}/floppy/floppy_bus.c)

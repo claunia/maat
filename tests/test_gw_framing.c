@@ -49,7 +49,7 @@ static void test_len_below_minimum(void)
     gw_parse_result_t r = gw_framing_parse(buf, sizeof(buf), &frame, &consumed);
 
     CHECK(r == GW_PARSE_BAD_COMMAND);
-    CHECK(consumed == 1); /* resync one byte at a time */
+    CHECK(consumed == sizeof(buf)); /* no frame boundary left: everything is dropped */
 }
 
 static void test_cmd_above_max_cmd(void)

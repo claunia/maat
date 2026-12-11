@@ -21,8 +21,10 @@ void usb_cdc_acm_handle_request(uint8_t request, uint16_t value, const uint8_t *
     switch(request)
     {
     case CDC_REQ_SET_LINE_CODING:
-        if(len >= sizeof(line_coding))
-            memcpy(&line_coding, data, sizeof(line_coding));
+        if(len < sizeof(line_coding))
+            break;
+
+        memcpy(&line_coding, data, sizeof(line_coding));
 
         /* The baud field doubles as Maat's control channel
          * (docs/spec/03-usb.md, 3.2): 10000 aborts whatever command is

@@ -18,11 +18,13 @@ gw_parse_result_t gw_framing_parse(const uint8_t *buf, uint32_t available, gw_fr
     cmd = buf[0];
     len = buf[1];
 
-    if(len < 2u)
+    if(len < 2u || len > GW_FRAME_MAX_LEN)
     {
+        /* No frame boundary can be trusted after this: drop everything
+         * buffered. The host resynchronises with BAUD_CLEAR_COMMS. */
         out->cmd = cmd;
         out->len = len;
-        *consumed = 1;
+        *consumed = available;
         return GW_PARSE_BAD_COMMAND;
     }
 

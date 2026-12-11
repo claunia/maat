@@ -8,26 +8,21 @@
 #include "gw_framing.h"
 
 /*
- * Executes one parsed Greaseweazle command frame and builds the
- * device->host response into out (capacity >= 2 + largest response,
- * currently gw_info_t at 32 bytes, so 40 bytes is comfortable). Returns
- * the response length. Never called for frames gw_framing_parse()
- * reported as GW_PARSE_INCOMPLETE.
+ * Executes one parsed Greaseweazle command and sends its answer on bulk
+ * IN. Commands that take time (seek, motor spin-up, flux read, bandwidth
+ * tests) run to completion inside this call; they keep USB serviced and
+ * stop early, without an answer, when the host aborts (usb_abort_pending()).
  */
-uint32_t gw_dispatch_process(const gw_frame_t *frame, uint8_t *out);
+void gw_dispatch_process(const gw_frame_t *frame);
 
-/* Returns the protocol to idle: aborts any in-progress notion of a
- * command (this pass has nothing long-running to abort, since READ_FLUX
- * isn't implemented yet, but the hook must exist for
- * udp_core_set_clear_comms_hook(), docs/spec/03-usb.md 3.2). */
-void gw_proto_clear_comms(void);
+/* Answers a frame the parser rejected. */
+void gw_dispatch_reject(uint8_t cmd);
 
-/*
- * True after a frame requesting CMD_SWITCH_FW_MODE(FW_MODE_BOOTLOADER)
- * has been processed. main.c checks this after flushing the response
- * and, if set, calls boot_to_samba() (which never returns) --
- * docs/spec/02-boot-and-memory.md, 2.4.
- */
-bool gw_dispatch_bootloader_requested(void);
+/* Call from the main loop between commands: runs the drive watchdog
+ * (docs/spec/06-drive-control.md, 6.5). */
+void gw_dispatch_idle(void);
+
+/* True while READ_FLUX is streaming, for the activity LED. */
+bool gw_dispatch_reading(void);
 
 #endif /* MAAT_GW_DISPATCH_H */

@@ -6,22 +6,35 @@
 #include <stdint.h>
 
 /*
- * EP1 (bulk OUT) / EP2 (bulk IN) servicing, polled from the main loop
- * (docs/spec/03-usb.md: dual-banked EP1/EP2). This pass polls rather than
- * interrupt-drives bulk, which is simple and adequate until the
- * flux-capture milestone needs to keep both banks busy for throughput.
+ * EP1 (bulk OUT) and EP2 (bulk IN), serviced by polling from the main
+ * loop and from every wait in the firmware. Both endpoints are
+ * dual-banked: bulk IN keeps both banks loaded whenever there is enough
+ * to send, which the flux stream needs (docs/spec/03-usb.md, 3.1).
  */
 
 void usb_bulk_init(void);
 
-/* Drains any ready OUT packets into the RX ring buffer, and sends from
- * the TX ring buffer if a bank is free. Call every main loop iteration. */
+/* Moves received packets into the RX buffer and queued bytes into the
+ * IN endpoint. Also the firmware's liveness check-in (tc_tick.h). */
 void usb_bulk_poll(void);
 
-bool usb_bulk_rx_pop(uint8_t *out);
-bool usb_bulk_tx_push(uint8_t byte);
+/* Drops everything buffered in both directions (BAUD_CLEAR_COMMS, bus
+ * reset). Packets already handed to the endpoint still go out. */
+void usb_bulk_flush(void);
+
+bool     usb_bulk_rx_pop(uint8_t *out);
 uint32_t usb_bulk_rx_available(void);
+
+/* Queues one byte; false if the TX buffer is full. */
+bool     usb_bulk_tx_push(uint8_t byte);
 uint32_t usb_bulk_tx_free_space(void);
+
+/* Queues len bytes, polling the endpoints while the TX buffer is full.
+ * Gives up and returns false if the host goes away or asks for an abort
+ * (usb_abort_pending()). */
+bool usb_bulk_tx_write(const uint8_t *data, uint32_t len);
+
+/* True when nothing is queued and nothing is waiting in the endpoint. */
 bool usb_bulk_tx_is_empty(void);
 
 #endif /* MAAT_USB_BULK_H */

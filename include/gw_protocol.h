@@ -83,10 +83,10 @@ typedef struct __attribute__((packed))
     uint8_t  hw_submodel;
     uint8_t  usb_speed;
     uint8_t  mcu_id;
-    uint8_t  mcu_mhz;
-    uint8_t  mcu_sram_kb;
-    uint8_t  usb_buf_kb;
-    uint8_t  reserved[32 - 15];
+    uint16_t mcu_mhz;
+    uint16_t mcu_sram_kb;
+    uint16_t usb_buf_kb;
+    uint8_t  reserved[32 - 18];
 } gw_info_t;
 
 _Static_assert(sizeof(gw_info_t) == 32, "gw_info_t must be 32 bytes");
@@ -101,9 +101,12 @@ typedef struct __attribute__((packed))
 /* gw_drive_info, GET_INFO indexes 7/8/9. */
 typedef struct __attribute__((packed))
 {
-    uint8_t  cyl;
-    uint8_t  flags;
+    uint32_t flags;
+    int32_t  cyl;
 } gw_drive_info_t;
+
+/* Every GET_INFO answer is this long; unused bytes are zero. */
+#define GW_INFO_SIZE 32u
 
 #define GW_DRIVE_FLAG_CYL_KNOWN (1u << 0)
 #define GW_DRIVE_FLAG_MOTOR_ON  (1u << 1)
@@ -181,8 +184,8 @@ enum gw_bus_type
 
 enum gw_fw_mode
 {
-    GW_FW_MODE_NORMAL     = 0,
-    GW_FW_MODE_BOOTLOADER = 1,
+    GW_FW_MODE_BOOTLOADER = 0,
+    GW_FW_MODE_NORMAL     = 1,
 };
 
 /* ---- SET_PIN / GET_PIN cable pin numbers (04-protocol.md, 4.5) ---- */

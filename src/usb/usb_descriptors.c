@@ -10,11 +10,11 @@
  * Isolated here so adopting the maintainer's final VID/PID/strings is a
  * one-block change.
  *
- * VID/PID: pid.codes shared TEST PID (1209:0001) -- NOT 03EB:6124
- * (Atmel SAM-BA) and NOT 1209:4D69 (Greaseweazle's own), per the hardware
- * rules. Development builds only; not suitable for distribution.
+ * VID/PID: the vendor ID is the maintainer's choice (0xFEFA). The product
+ * ID is still the interim 0x0001. Never 03EB:6124 (Atmel SAM-BA) nor
+ * 1209:4D69 (Greaseweazle's own), per the hardware rules.
  */
-#define MAAT_USB_VID 0x1209u
+#define MAAT_USB_VID 0xFEFAu
 #define MAAT_USB_PID 0x0001u
 
 static const char usb_string_manufacturer[] = "Aaru";
@@ -27,7 +27,7 @@ const usb_device_descriptor_t usb_device_descriptor = {
     .bDeviceClass = USB_CLASS_CDC,
     .bDeviceSubClass = 0,
     .bDeviceProtocol = 0,
-    .bMaxPacketSize0 = 64,
+    .bMaxPacketSize0 = USB_EP0_MAX_PACKET,
     .idVendor = MAAT_USB_VID,
     .idProduct = MAAT_USB_PID,
     .bcdDevice = (uint16_t)((MAAT_FW_VERSION_MAJOR << 8) | MAAT_FW_VERSION_MINOR),
@@ -127,7 +127,8 @@ static uint8_t ascii_to_utf16le_string_descriptor(const char *ascii, uint8_t *ou
     uint8_t len = 0;
     uint8_t i;
 
-    while(ascii[len] != '\0')
+    /* The serial number field isn't NUL-terminated when it is full. */
+    while(len < 31 && ascii[len] != '\0')
         len++;
 
     if((uint8_t)(2 + 2 * len) > out_capacity)
