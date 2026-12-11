@@ -15,7 +15,7 @@
  */
 
 #define GW_FRAME_MAX_ARGS 62u /* 64-byte USB packet minus cmd/len */
-#define GW_FRAME_MAX_LEN  (GW_FRAME_MAX_ARGS + 2u)
+#define GW_FRAME_MAX_LEN (GW_FRAME_MAX_ARGS + 2u)
 
 typedef struct
 {

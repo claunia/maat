@@ -7,10 +7,10 @@
 #include "usb_cdc.h"
 
 /* Endpoint assignment (AT91SAM7S256 UDP has exactly 4 endpoints, 0-3). */
-#define USB_EP_CONTROL   0
-#define USB_EP_BULK_OUT  1 /* dual-banked, data interface */
-#define USB_EP_BULK_IN   2 /* dual-banked, data interface */
-#define USB_EP_NOTIFY    3 /* interrupt IN, comm interface */
+#define USB_EP_CONTROL 0
+#define USB_EP_BULK_OUT 1 /* dual-banked, data interface */
+#define USB_EP_BULK_IN 2  /* dual-banked, data interface */
+#define USB_EP_NOTIFY 3   /* interrupt IN, comm interface */
 
 /* The AT91SAM7S UDP's endpoint 0 FIFO holds 8 bytes (datasheet, UDP
  * endpoint description table). */
@@ -20,10 +20,10 @@
 /* Longest string descriptor: the 31-character serial number. */
 #define USB_STRING_DESC_MAX (2u + 2u * 31u)
 
-#define USB_STRING_IDX_LANG         0
+#define USB_STRING_IDX_LANG 0
 #define USB_STRING_IDX_MANUFACTURER 1
-#define USB_STRING_IDX_PRODUCT      2
-#define USB_STRING_IDX_SERIAL       3
+#define USB_STRING_IDX_PRODUCT 2
+#define USB_STRING_IDX_SERIAL 3
 
 extern const usb_device_descriptor_t usb_device_descriptor;
 

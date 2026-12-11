@@ -24,29 +24,25 @@ static int contains_ci(const char *haystack, const char *needle)
     size_t nl = strlen(needle);
     size_t i;
 
-    if(nl > hl)
-        return 0;
+    if(nl > hl) return 0;
 
     for(i = 0; i + nl <= hl; i++)
     {
         size_t j;
         for(j = 0; j < nl; j++)
-            if(tolower((unsigned char)haystack[i + j]) != tolower((unsigned char)needle[j]))
-                break;
-        if(j == nl)
-            return 1;
+            if(tolower((unsigned char)haystack[i + j]) != tolower((unsigned char)needle[j])) break;
+        if(j == nl) return 1;
     }
     return 0;
 }
 
 static char *utf16le_descriptor_to_ascii(const uint8_t *desc, char *out, size_t out_capacity)
 {
-    uint8_t len = desc[0];
+    uint8_t len       = desc[0];
     uint8_t num_chars = (uint8_t)((len - 2) / 2);
     uint8_t i;
 
-    for(i = 0; i < num_chars && i + 1 < out_capacity; i++)
-        out[i] = (char)desc[2 + 2 * i];
+    for(i = 0; i < num_chars && i + 1 < out_capacity; i++) out[i] = (char)desc[2 + 2 * i];
     out[i < out_capacity ? i : out_capacity - 1] = '\0';
 
     return out;
@@ -62,7 +58,7 @@ static void test_identity_not_sam_ba_or_greaseweazle(void)
 {
     /* 03EB:6124 is Atmel SAM-BA; 1209:4D69 is Greaseweazle's own
      * (01-hardware.md / AGENTS.md hardware rules). */
-    bool is_samba = usb_device_descriptor.idVendor == 0x03EBu && usb_device_descriptor.idProduct == 0x6124u;
+    bool is_samba        = usb_device_descriptor.idVendor == 0x03EBu && usb_device_descriptor.idProduct == 0x6124u;
     bool is_greaseweazle = usb_device_descriptor.idVendor == 0x1209u && usb_device_descriptor.idProduct == 0x4D69u;
 
     CHECK(!is_samba);
@@ -73,7 +69,7 @@ static void test_identity_not_sam_ba_or_greaseweazle(void)
 static void test_product_string_contains_gw_compat(void)
 {
     uint8_t buf[64];
-    char ascii[64];
+    char    ascii[64];
     uint8_t len = usb_build_string_descriptor(USB_STRING_IDX_PRODUCT, buf, sizeof(buf));
 
     CHECK(len > 0);
@@ -84,12 +80,12 @@ static void test_product_string_contains_gw_compat(void)
 static void test_no_string_mentions_official_firmware(void)
 {
     uint8_t indices[] = {USB_STRING_IDX_MANUFACTURER, USB_STRING_IDX_PRODUCT, USB_STRING_IDX_SERIAL};
-    size_t i;
+    size_t  i;
 
     for(i = 0; i < sizeof(indices); i++)
     {
         uint8_t buf[64];
-        char ascii[64];
+        char    ascii[64];
         uint8_t len = usb_build_string_descriptor(indices[i], buf, sizeof(buf));
 
         CHECK(len > 0);

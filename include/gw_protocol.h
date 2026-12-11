@@ -16,59 +16,59 @@
 
 enum gw_cmd
 {
-    GW_CMD_GET_INFO       = 0,
-    GW_CMD_UPDATE         = 1,
-    GW_CMD_SEEK           = 2,
-    GW_CMD_HEAD           = 3,
-    GW_CMD_SET_PARAMS     = 4,
-    GW_CMD_GET_PARAMS     = 5,
-    GW_CMD_MOTOR          = 6,
-    GW_CMD_READ_FLUX      = 7,
-    GW_CMD_WRITE_FLUX     = 8,
+    GW_CMD_GET_INFO        = 0,
+    GW_CMD_UPDATE          = 1,
+    GW_CMD_SEEK            = 2,
+    GW_CMD_HEAD            = 3,
+    GW_CMD_SET_PARAMS      = 4,
+    GW_CMD_GET_PARAMS      = 5,
+    GW_CMD_MOTOR           = 6,
+    GW_CMD_READ_FLUX       = 7,
+    GW_CMD_WRITE_FLUX      = 8,
     GW_CMD_GET_FLUX_STATUS = 9,
-    GW_CMD_SWITCH_FW_MODE = 11,
-    GW_CMD_SELECT         = 12,
-    GW_CMD_DESELECT       = 13,
-    GW_CMD_SET_BUS_TYPE   = 14,
-    GW_CMD_SET_PIN        = 15,
-    GW_CMD_RESET          = 16,
-    GW_CMD_ERASE_FLUX     = 17,
-    GW_CMD_SOURCE_BYTES   = 18,
-    GW_CMD_SINK_BYTES     = 19,
-    GW_CMD_GET_PIN        = 20,
-    GW_CMD_TEST_MODE      = 21,
-    GW_CMD_NOCLICK_STEP   = 22,
+    GW_CMD_SWITCH_FW_MODE  = 11,
+    GW_CMD_SELECT          = 12,
+    GW_CMD_DESELECT        = 13,
+    GW_CMD_SET_BUS_TYPE    = 14,
+    GW_CMD_SET_PIN         = 15,
+    GW_CMD_RESET           = 16,
+    GW_CMD_ERASE_FLUX      = 17,
+    GW_CMD_SOURCE_BYTES    = 18,
+    GW_CMD_SINK_BYTES      = 19,
+    GW_CMD_GET_PIN         = 20,
+    GW_CMD_TEST_MODE       = 21,
+    GW_CMD_NOCLICK_STEP    = 22,
 };
 
 #define GW_MAX_CMD 22u
 
 enum gw_ack
 {
-    GW_ACK_OKAY            = 0,
-    GW_ACK_BAD_COMMAND     = 1,
-    GW_ACK_NO_INDEX        = 2,
-    GW_ACK_NO_TRK0         = 3,
-    GW_ACK_FLUX_OVERFLOW   = 4,
-    GW_ACK_FLUX_UNDERFLOW  = 5, /* write only, never used by Maat */
-    GW_ACK_WRPROT          = 6,
-    GW_ACK_NO_UNIT         = 7,
-    GW_ACK_NO_BUS          = 8,
-    GW_ACK_BAD_UNIT        = 9,
-    GW_ACK_BAD_PIN         = 10,
-    GW_ACK_BAD_CYLINDER    = 11,
-    GW_ACK_OUT_OF_SRAM     = 12, /* never used by Maat */
-    GW_ACK_OUT_OF_FLASH    = 13, /* never used by Maat */
+    GW_ACK_OKAY           = 0,
+    GW_ACK_BAD_COMMAND    = 1,
+    GW_ACK_NO_INDEX       = 2,
+    GW_ACK_NO_TRK0        = 3,
+    GW_ACK_FLUX_OVERFLOW  = 4,
+    GW_ACK_FLUX_UNDERFLOW = 5, /* write only, never used by Maat */
+    GW_ACK_WRPROT         = 6,
+    GW_ACK_NO_UNIT        = 7,
+    GW_ACK_NO_BUS         = 8,
+    GW_ACK_BAD_UNIT       = 9,
+    GW_ACK_BAD_PIN        = 10,
+    GW_ACK_BAD_CYLINDER   = 11,
+    GW_ACK_OUT_OF_SRAM    = 12, /* never used by Maat */
+    GW_ACK_OUT_OF_FLASH   = 13, /* never used by Maat */
 };
 
 /* ---- GET_INFO (04-protocol.md, 4.3-4.4) ---- */
 
 enum gw_info_idx
 {
-    GW_GETINFO_FIRMWARE   = 0,
-    GW_GETINFO_BANDWIDTH  = 1,
+    GW_GETINFO_FIRMWARE      = 0,
+    GW_GETINFO_BANDWIDTH     = 1,
     GW_GETINFO_CURRENT_DRIVE = 7,
-    GW_GETINFO_DRIVE0     = 8,
-    GW_GETINFO_DRIVE1     = 9,
+    GW_GETINFO_DRIVE0        = 8,
+    GW_GETINFO_DRIVE1        = 9,
 };
 
 /* gw_info, 32 bytes, unused bytes zero. */
@@ -109,15 +109,15 @@ typedef struct __attribute__((packed))
 #define GW_INFO_SIZE 32u
 
 #define GW_DRIVE_FLAG_CYL_KNOWN (1u << 0)
-#define GW_DRIVE_FLAG_MOTOR_ON  (1u << 1)
-#define GW_DRIVE_FLAG_FLIPPY    (1u << 2) /* always 0: Maat can't detect flippy mods */
+#define GW_DRIVE_FLAG_MOTOR_ON (1u << 1)
+#define GW_DRIVE_FLAG_FLIPPY (1u << 2) /* always 0: Maat can't detect flippy mods */
 
-#define GW_HW_MODEL_UNKNOWN    0xFEu
+#define GW_HW_MODEL_UNKNOWN 0xFEu
 #define GW_HW_SUBMODEL_UNKNOWN 0x00u
 
 #define MAAT_SAMPLE_FREQ_HZ 24027428u
-#define MAAT_MCU_MHZ        48u
-#define MAAT_MCU_SRAM_KB    64u
+#define MAAT_MCU_MHZ 48u
+#define MAAT_MCU_SRAM_KB 64u
 
 /* ---- SET_PARAMS / GET_PARAMS index 0: delays (06-drive-control.md, 6.3) ---- */
 
@@ -125,26 +125,26 @@ typedef struct __attribute__((packed))
 
 typedef struct __attribute__((packed))
 {
-    uint16_t select_delay;  /* us */
-    uint16_t step_delay;    /* us */
-    uint16_t seek_settle;   /* ms */
-    uint16_t motor_delay;   /* ms */
-    uint16_t watchdog;      /* ms */
-    uint16_t pre_write;     /* us, write-only, stored/returned */
-    uint16_t post_write;    /* us, write-only, stored/returned */
-    uint16_t index_mask;    /* us */
+    uint16_t select_delay; /* us */
+    uint16_t step_delay;   /* us */
+    uint16_t seek_settle;  /* ms */
+    uint16_t motor_delay;  /* ms */
+    uint16_t watchdog;     /* ms */
+    uint16_t pre_write;    /* us, write-only, stored/returned */
+    uint16_t post_write;   /* us, write-only, stored/returned */
+    uint16_t index_mask;   /* us */
 } gw_delay_t;
 
 _Static_assert(sizeof(gw_delay_t) == 16, "gw_delay_t must be 16 bytes");
 
 #define GW_DELAY_DEFAULT_SELECT_DELAY 10u
-#define GW_DELAY_DEFAULT_STEP_DELAY   8000u
-#define GW_DELAY_DEFAULT_SEEK_SETTLE  40u
-#define GW_DELAY_DEFAULT_MOTOR_DELAY  800u
-#define GW_DELAY_DEFAULT_WATCHDOG     10000u
-#define GW_DELAY_DEFAULT_PRE_WRITE    0u
-#define GW_DELAY_DEFAULT_POST_WRITE   0u
-#define GW_DELAY_DEFAULT_INDEX_MASK   0u
+#define GW_DELAY_DEFAULT_STEP_DELAY 8000u
+#define GW_DELAY_DEFAULT_SEEK_SETTLE 40u
+#define GW_DELAY_DEFAULT_MOTOR_DELAY 800u
+#define GW_DELAY_DEFAULT_WATCHDOG 10000u
+#define GW_DELAY_DEFAULT_PRE_WRITE 0u
+#define GW_DELAY_DEFAULT_POST_WRITE 0u
+#define GW_DELAY_DEFAULT_INDEX_MASK 0u
 
 /* ---- READ_FLUX arguments (05-flux-capture.md, 5.2) ---- */
 
@@ -165,7 +165,7 @@ typedef struct __attribute__((packed))
 /* ---- USB control-channel baud trick (03-usb.md, 3.2) ---- */
 
 #define GW_BAUD_CLEAR_COMMS 10000u
-#define GW_BAUD_NORMAL      9600u
+#define GW_BAUD_NORMAL 9600u
 
 /* ---- Bus types (06-drive-control.md, 6.1) ---- */
 
@@ -186,14 +186,14 @@ enum gw_fw_mode
 
 /* ---- SET_PIN / GET_PIN cable pin numbers (04-protocol.md, 4.5) ---- */
 
-#define GW_PIN_DENSITY   2u
-#define GW_PIN_SPARE4    4u
-#define GW_PIN_SPARE6    6u
-#define GW_PIN_INDEX     8u
-#define GW_PIN_TRK00    26u
-#define GW_PIN_WRPROT   28u
-#define GW_PIN_READY    34u
-#define GW_PIN_WDATA    22u /* never settable or gettable */
-#define GW_PIN_WGATE    24u /* never settable or gettable */
+#define GW_PIN_DENSITY 2u
+#define GW_PIN_SPARE4 4u
+#define GW_PIN_SPARE6 6u
+#define GW_PIN_INDEX 8u
+#define GW_PIN_TRK00 26u
+#define GW_PIN_WRPROT 28u
+#define GW_PIN_READY 34u
+#define GW_PIN_WDATA 22u /* never settable or gettable */
+#define GW_PIN_WGATE 24u /* never settable or gettable */
 
 #endif /* MAAT_GW_PROTOCOL_H */

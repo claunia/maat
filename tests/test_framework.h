@@ -12,14 +12,15 @@
 
 static int maat_test_failures;
 
-#define CHECK(cond)                                                                                                  \
-    do                                                                                                                \
-    {                                                                                                                 \
-        if(!(cond))                                                                                                   \
-        {                                                                                                             \
-            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond);                                  \
-            maat_test_failures++;                                                                                     \
-        }                                                                                                             \
-    } while(0)
+#define CHECK(cond)                                                                                                    \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        if(!(cond))                                                                                                    \
+        {                                                                                                              \
+            fprintf(stderr, "%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #cond);                                   \
+            maat_test_failures++;                                                                                      \
+        }                                                                                                              \
+    }                                                                                                                  \
+    while(0)
 
 #endif /* MAAT_TEST_FRAMEWORK_H */

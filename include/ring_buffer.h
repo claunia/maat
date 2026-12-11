@@ -24,60 +24,46 @@
 
 typedef struct
 {
-    uint8_t *data;
-    uint32_t capacity; /* power of two */
-    uint32_t mask;     /* capacity - 1 */
-    volatile uint32_t head; /* next write index, producer-owned */
-    volatile uint32_t tail; /* next read index, consumer-owned */
+    uint8_t          *data;
+    uint32_t          capacity; /* power of two */
+    uint32_t          mask;     /* capacity - 1 */
+    volatile uint32_t head;     /* next write index, producer-owned */
+    volatile uint32_t tail;     /* next read index, consumer-owned */
 } ring_buffer_t;
 
 static inline void ring_buffer_init(ring_buffer_t *rb, uint8_t *buf, uint32_t capacity)
 {
-    rb->data = buf;
+    rb->data     = buf;
     rb->capacity = capacity;
-    rb->mask = capacity - 1u;
-    rb->head = 0;
-    rb->tail = 0;
+    rb->mask     = capacity - 1u;
+    rb->head     = 0;
+    rb->tail     = 0;
 }
 
-static inline uint32_t ring_buffer_count(const ring_buffer_t *rb)
-{
-    return (rb->head - rb->tail) & rb->mask;
-}
+static inline uint32_t ring_buffer_count(const ring_buffer_t *rb) { return (rb->head - rb->tail) & rb->mask; }
 
-static inline bool ring_buffer_is_empty(const ring_buffer_t *rb)
-{
-    return rb->head == rb->tail;
-}
+static inline bool ring_buffer_is_empty(const ring_buffer_t *rb) { return rb->head == rb->tail; }
 
-static inline bool ring_buffer_is_full(const ring_buffer_t *rb)
-{
-    return ring_buffer_count(rb) == rb->mask;
-}
+static inline bool ring_buffer_is_full(const ring_buffer_t *rb) { return ring_buffer_count(rb) == rb->mask; }
 
-static inline uint32_t ring_buffer_free_space(const ring_buffer_t *rb)
-{
-    return rb->mask - ring_buffer_count(rb);
-}
+static inline uint32_t ring_buffer_free_space(const ring_buffer_t *rb) { return rb->mask - ring_buffer_count(rb); }
 
 /* Returns false (and does nothing) if the buffer is full. */
 static inline bool ring_buffer_push(ring_buffer_t *rb, uint8_t byte)
 {
-    if(ring_buffer_is_full(rb))
-        return false;
+    if(ring_buffer_is_full(rb)) return false;
 
     rb->data[rb->head & rb->mask] = byte;
-    rb->head = rb->head + 1u;
+    rb->head                      = rb->head + 1u;
     return true;
 }
 
 /* Returns false (and leaves *out untouched) if the buffer is empty. */
 static inline bool ring_buffer_pop(ring_buffer_t *rb, uint8_t *out)
 {
-    if(ring_buffer_is_empty(rb))
-        return false;
+    if(ring_buffer_is_empty(rb)) return false;
 
-    *out = rb->data[rb->tail & rb->mask];
+    *out     = rb->data[rb->tail & rb->mask];
     rb->tail = rb->tail + 1u;
     return true;
 }

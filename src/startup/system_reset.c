@@ -19,8 +19,7 @@
 static void busy_wait_at_least_20ms(void)
 {
     volatile uint32_t i;
-    for(i = 0; i < 1000000u; i++)
-        ;
+    for(i = 0; i < 1000000u; i++);
 }
 
 void boot_to_samba(void)
@@ -38,6 +37,5 @@ void boot_to_samba(void)
 
     RSTC->RSTC_CR = RSTC_KEY | RSTC_CR_PROCRST | RSTC_CR_PERRST;
 
-    for(;;)
-        ; /* unreachable: the reset takes effect before this is seen again */
+    for(;;); /* unreachable: the reset takes effect before this is seen again */
 }

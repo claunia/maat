@@ -40,23 +40,22 @@ static uint32_t decode_n28(const uint8_t *p)
 static void decode_stream(const uint8_t *buf, size_t len, decoded_stream_t *out)
 {
     uint32_t pending = 0;
-    uint32_t cursor = 0;
-    size_t i = 0;
+    uint32_t cursor  = 0;
+    size_t   i       = 0;
 
     out->num_intervals = 0;
-    out->num_indices = 0;
+    out->num_indices   = 0;
 
     while(i < len)
     {
         uint8_t b = buf[i];
 
-        if(b == 0x00)
-            break; /* end of stream */
+        if(b == 0x00) break; /* end of stream */
 
         if(b == 0xFF)
         {
-            uint8_t opcode = buf[i + 1];
-            uint32_t n = decode_n28(&buf[i + 2]);
+            uint8_t  opcode = buf[i + 1];
+            uint32_t n      = decode_n28(&buf[i + 2]);
 
             if(opcode == FLUXOP_SPACE)
             {
@@ -95,14 +94,13 @@ static void decode_stream(const uint8_t *buf, size_t len, decoded_stream_t *out)
 
 static void test_simple_intervals_roundtrip(void)
 {
-    const uint32_t values[] = {1, 24, 249, 250, 1524, 1525, 3000, 100000};
-    uint8_t stream[256];
-    size_t len = 0;
-    size_t i;
+    const uint32_t   values[] = {1, 24, 249, 250, 1524, 1525, 3000, 100000};
+    uint8_t          stream[256];
+    size_t           len = 0;
+    size_t           i;
     decoded_stream_t decoded;
 
-    for(i = 0; i < sizeof(values) / sizeof(values[0]); i++)
-        len += flux_encode_interval(values[i], &stream[len]);
+    for(i = 0; i < sizeof(values) / sizeof(values[0]); i++) len += flux_encode_interval(values[i], &stream[len]);
     len += flux_encode_eos(&stream[len]);
 
     decode_stream(stream, len, &decoded);
@@ -114,8 +112,8 @@ static void test_simple_intervals_roundtrip(void)
 
 static void test_index_at_transition_boundary(void)
 {
-    uint8_t stream[256];
-    size_t len = 0;
+    uint8_t          stream[256];
+    size_t           len = 0;
     decoded_stream_t decoded;
 
     /* Two transitions, then an index (pending == 0, i.e. right at a
@@ -139,8 +137,8 @@ static void test_index_at_transition_boundary(void)
 
 static void test_eos_terminates_stream(void)
 {
-    uint8_t stream[16];
-    size_t len = 0;
+    uint8_t          stream[16];
+    size_t           len = 0;
     decoded_stream_t decoded;
 
     len += flux_encode_interval(10, &stream[len]);

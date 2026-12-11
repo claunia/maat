@@ -17,7 +17,7 @@
 
 #define MC_RCR_RCB (1u << 0) /* Remap command bit */
 
-#define MC_FMR_FWS(n)   (((n) & 0xFu) << 8)  /* Flash wait states */
-#define MC_FMR_FMCN(n)  (((n) & 0xFFu) << 16) /* Flash microsecond cycle number */
+#define MC_FMR_FWS(n) (((n) & 0xFu) << 8)    /* Flash wait states */
+#define MC_FMR_FMCN(n) (((n) & 0xFFu) << 16) /* Flash microsecond cycle number */
 
 #endif /* MAAT_REG_MC_H */

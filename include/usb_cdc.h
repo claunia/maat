@@ -12,44 +12,44 @@
 
 /* ---- Standard requests Maat must handle (03-usb.md, 3.2) ---- */
 
-#define USB_REQ_GET_STATUS        0x00u
-#define USB_REQ_CLEAR_FEATURE     0x01u
-#define USB_REQ_SET_ADDRESS       0x05u
-#define USB_REQ_GET_DESCRIPTOR    0x06u
+#define USB_REQ_GET_STATUS 0x00u
+#define USB_REQ_CLEAR_FEATURE 0x01u
+#define USB_REQ_SET_ADDRESS 0x05u
+#define USB_REQ_GET_DESCRIPTOR 0x06u
 #define USB_REQ_GET_CONFIGURATION 0x08u
 #define USB_REQ_SET_CONFIGURATION 0x09u
-#define USB_REQ_GET_INTERFACE     0x0Au
-#define USB_REQ_SET_INTERFACE     0x0Bu
+#define USB_REQ_GET_INTERFACE 0x0Au
+#define USB_REQ_SET_INTERFACE 0x0Bu
 
 /* ---- CDC class requests (03-usb.md, 3.2) ---- */
 
-#define CDC_REQ_SET_LINE_CODING        0x20u
-#define CDC_REQ_GET_LINE_CODING        0x21u
+#define CDC_REQ_SET_LINE_CODING 0x20u
+#define CDC_REQ_GET_LINE_CODING 0x21u
 #define CDC_REQ_SET_CONTROL_LINE_STATE 0x22u
-#define CDC_REQ_SEND_BREAK             0x23u
+#define CDC_REQ_SEND_BREAK 0x23u
 
-#define USB_DESC_TYPE_DEVICE        0x01u
+#define USB_DESC_TYPE_DEVICE 0x01u
 #define USB_DESC_TYPE_CONFIGURATION 0x02u
-#define USB_DESC_TYPE_STRING        0x03u
-#define USB_DESC_TYPE_INTERFACE     0x04u
-#define USB_DESC_TYPE_ENDPOINT      0x05u
+#define USB_DESC_TYPE_STRING 0x03u
+#define USB_DESC_TYPE_INTERFACE 0x04u
+#define USB_DESC_TYPE_ENDPOINT 0x05u
 
-#define CDC_DESC_TYPE_CS_INTERFACE  0x24u
-#define CDC_DESC_SUBTYPE_HEADER        0x00u
-#define CDC_DESC_SUBTYPE_CALL_MGMT     0x01u
-#define CDC_DESC_SUBTYPE_ACM            0x02u
-#define CDC_DESC_SUBTYPE_UNION          0x06u
+#define CDC_DESC_TYPE_CS_INTERFACE 0x24u
+#define CDC_DESC_SUBTYPE_HEADER 0x00u
+#define CDC_DESC_SUBTYPE_CALL_MGMT 0x01u
+#define CDC_DESC_SUBTYPE_ACM 0x02u
+#define CDC_DESC_SUBTYPE_UNION 0x06u
 
-#define USB_CLASS_CDC            0x02u
-#define USB_SUBCLASS_CDC_ACM     0x02u
-#define USB_PROTOCOL_CDC_AT      0x01u
-#define USB_CLASS_CDC_DATA       0x0Au
+#define USB_CLASS_CDC 0x02u
+#define USB_SUBCLASS_CDC_ACM 0x02u
+#define USB_PROTOCOL_CDC_AT 0x01u
+#define USB_CLASS_CDC_DATA 0x0Au
 
-#define USB_EP_DIR_IN  0x80u
+#define USB_EP_DIR_IN 0x80u
 #define USB_EP_DIR_OUT 0x00u
 
 #define USB_EP_TYPE_INTERRUPT 0x03u
-#define USB_EP_TYPE_BULK      0x02u
+#define USB_EP_TYPE_BULK 0x02u
 
 typedef struct __attribute__((packed))
 {

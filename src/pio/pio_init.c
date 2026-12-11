@@ -24,15 +24,14 @@
 
 /* Outputs whose deasserted (inactive) level is HIGH. */
 static const unsigned char deassert_high_outputs[] = {
-    PIN_HD, PIN_SPARE4, PIN_SPARE6, PIN_MOT0, PIN_DRVS1J, PIN_DRVS0, PIN_MOT1J,
-    PIN_DIR, PIN_STEP, PIN_SIDE1, PIN_LED_YELLOW, PIN_LED_GREEN,
+    PIN_HD,    PIN_SPARE4, PIN_SPARE6, PIN_MOT0,  PIN_DRVS1J,     PIN_DRVS0,
+    PIN_MOT1J, PIN_DIR,    PIN_STEP,   PIN_SIDE1, PIN_LED_YELLOW, PIN_LED_GREEN,
 };
 
 /* Inputs with a pull-up (drive-side signals, plus the write lines which
  * stay inputs forever). */
 static const unsigned char pulled_up_inputs[] = {
-    PIN_WDATA_NEVER_OUTPUT, PIN_WGATE_NEVER_OUTPUT,
-    PIN_INDEX, PIN_TRK00, PIN_WRPROT, PIN_RDATA, PIN_READY,
+    PIN_WDATA_NEVER_OUTPUT, PIN_WGATE_NEVER_OUTPUT, PIN_INDEX, PIN_TRK00, PIN_WRPROT, PIN_RDATA, PIN_READY,
 };
 
 void pio_init(void)
@@ -44,14 +43,13 @@ void pio_init(void)
 
     /* Step 3 (02-boot-and-memory.md, 2.3): detach from USB immediately. */
     PIOA->PIO_SODR = 1u << PIN_DP_PUP;
-    PIOA->PIO_OER = 1u << PIN_DP_PUP;
-    PIOA->PIO_PER = 1u << PIN_DP_PUP;
+    PIOA->PIO_OER  = 1u << PIN_DP_PUP;
+    PIOA->PIO_PER  = 1u << PIN_DP_PUP;
 
     /* Deasserted levels for every other output, before enabling any of
      * them as a driver. */
     mask = 0;
-    for(i = 0; i < sizeof(deassert_high_outputs); i++)
-        mask |= 1u << deassert_high_outputs[i];
+    for(i = 0; i < sizeof(deassert_high_outputs); i++) mask |= 1u << deassert_high_outputs[i];
     PIOA->PIO_SODR = mask;
 
     /* PA13 (TRK00BY): not needed by Maat, kept inactive LOW (the only
@@ -70,10 +68,9 @@ void pio_init(void)
     /* Inputs: enable pull-ups. PA0/PA31 are included here and nowhere in
      * an output-enable call above. */
     mask = 0;
-    for(i = 0; i < sizeof(pulled_up_inputs); i++)
-        mask |= 1u << pulled_up_inputs[i];
+    for(i = 0; i < sizeof(pulled_up_inputs); i++) mask |= 1u << pulled_up_inputs[i];
     PIOA->PIO_PPUER = mask;
-    PIOA->PIO_PER = mask;
+    PIOA->PIO_PER   = mask;
 
     /* VBUS sense: plain input, no pull-up (it's already a resistor
      * divider on the board). */

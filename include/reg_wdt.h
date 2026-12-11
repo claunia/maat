@@ -18,7 +18,7 @@ typedef struct
 
 #define WDT ((volatile wdt_regs_t *)0xFFFFFD40U)
 
-#define WDT_CR_KEY   0xA5000000u
+#define WDT_CR_KEY 0xA5000000u
 #define WDT_CR_WDRSTT (1u << 0)
 
 #define WDT_MR_WDDIS (1u << 15)

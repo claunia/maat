@@ -14,8 +14,7 @@ size_t flux_encode_n28(uint32_t n, uint8_t *out)
 
 size_t flux_encode_interval(uint32_t v, uint8_t *out)
 {
-    if(v == 0)
-        v = 1;
+    if(v == 0) v = 1;
 
     if(v <= 249u)
     {

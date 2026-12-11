@@ -7,9 +7,9 @@
 
 static void test_empty_initially(void)
 {
-    uint8_t storage[CAPACITY];
+    uint8_t       storage[CAPACITY];
     ring_buffer_t rb;
-    uint8_t out;
+    uint8_t       out;
 
     ring_buffer_init(&rb, storage, CAPACITY);
 
@@ -21,9 +21,9 @@ static void test_empty_initially(void)
 
 static void test_push_pop_order(void)
 {
-    uint8_t storage[CAPACITY];
+    uint8_t       storage[CAPACITY];
     ring_buffer_t rb;
-    uint8_t out;
+    uint8_t       out;
 
     ring_buffer_init(&rb, storage, CAPACITY);
 
@@ -41,15 +41,14 @@ static void test_push_pop_order(void)
 
 static void test_fills_to_capacity_minus_one(void)
 {
-    uint8_t storage[CAPACITY];
+    uint8_t       storage[CAPACITY];
     ring_buffer_t rb;
-    uint32_t i;
+    uint32_t      i;
 
     ring_buffer_init(&rb, storage, CAPACITY);
 
     /* One slot is always reserved to distinguish full from empty. */
-    for(i = 0; i < CAPACITY - 1u; i++)
-        CHECK(ring_buffer_push(&rb, (uint8_t)i));
+    for(i = 0; i < CAPACITY - 1u; i++) CHECK(ring_buffer_push(&rb, (uint8_t)i));
 
     CHECK(ring_buffer_is_full(&rb));
     CHECK(!ring_buffer_push(&rb, 0xFF));
@@ -58,10 +57,10 @@ static void test_fills_to_capacity_minus_one(void)
 
 static void test_wraparound(void)
 {
-    uint8_t storage[CAPACITY];
+    uint8_t       storage[CAPACITY];
     ring_buffer_t rb;
-    uint8_t out;
-    uint32_t i;
+    uint8_t       out;
+    uint32_t      i;
 
     ring_buffer_init(&rb, storage, CAPACITY);
 
@@ -79,7 +78,7 @@ static void test_wraparound(void)
 
 static void test_free_space(void)
 {
-    uint8_t storage[CAPACITY];
+    uint8_t       storage[CAPACITY];
     ring_buffer_t rb;
 
     ring_buffer_init(&rb, storage, CAPACITY);

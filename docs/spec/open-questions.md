@@ -42,6 +42,3 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
 15. **Liveness watchdog.** The firmware is built with a 3 s software deadman that returns the board to SAM-BA if the
     main loop stops (02-boot-and-memory.md, 2.5 allows it). Keep it in release builds?
     *Interim:* enabled (`MAAT_DEADMAN_MS`).
-16. **`.clang-format` and control keywords.** The file has no `SpaceBeforeParens: Never`, so `clang-format` writes
-    `if (`, against the coding style in AGENTS.md.
-    *Interim:* new files are formatted with that one option added; `.clang-format` itself is unchanged.

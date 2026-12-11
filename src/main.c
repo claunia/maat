@@ -35,7 +35,7 @@
  * until gw_framing_parse() has enough for a full frame. Sized well above
  * any single command's length. */
 #define STAGE_CAPACITY 80u
-static uint8_t stage[STAGE_CAPACITY];
+static uint8_t  stage[STAGE_CAPACITY];
 static uint32_t stage_len;
 
 static void service_gw_protocol(void)

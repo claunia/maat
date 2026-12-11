@@ -6,9 +6,9 @@
 
 static void test_valid_frame(void)
 {
-    uint8_t buf[] = {GW_CMD_SELECT, 4, 0x01, 0x00};
-    gw_frame_t frame;
-    uint32_t consumed;
+    uint8_t           buf[] = {GW_CMD_SELECT, 4, 0x01, 0x00};
+    gw_frame_t        frame;
+    uint32_t          consumed;
     gw_parse_result_t r = gw_framing_parse(buf, sizeof(buf), &frame, &consumed);
 
     CHECK(r == GW_PARSE_OK);
@@ -21,9 +21,9 @@ static void test_valid_frame(void)
 
 static void test_incomplete_header(void)
 {
-    uint8_t buf[] = {GW_CMD_SELECT};
-    gw_frame_t frame;
-    uint32_t consumed;
+    uint8_t           buf[] = {GW_CMD_SELECT};
+    gw_frame_t        frame;
+    uint32_t          consumed;
     gw_parse_result_t r = gw_framing_parse(buf, sizeof(buf), &frame, &consumed);
 
     CHECK(r == GW_PARSE_INCOMPLETE);
@@ -32,9 +32,9 @@ static void test_incomplete_header(void)
 
 static void test_incomplete_body(void)
 {
-    uint8_t buf[] = {GW_CMD_SELECT, 4, 0x01}; /* len says 4, only 3 bytes present */
-    gw_frame_t frame;
-    uint32_t consumed;
+    uint8_t           buf[] = {GW_CMD_SELECT, 4, 0x01}; /* len says 4, only 3 bytes present */
+    gw_frame_t        frame;
+    uint32_t          consumed;
     gw_parse_result_t r = gw_framing_parse(buf, sizeof(buf), &frame, &consumed);
 
     CHECK(r == GW_PARSE_INCOMPLETE);
@@ -43,9 +43,9 @@ static void test_incomplete_body(void)
 
 static void test_len_below_minimum(void)
 {
-    uint8_t buf[] = {GW_CMD_SELECT, 1};
-    gw_frame_t frame;
-    uint32_t consumed;
+    uint8_t           buf[] = {GW_CMD_SELECT, 1};
+    gw_frame_t        frame;
+    uint32_t          consumed;
     gw_parse_result_t r = gw_framing_parse(buf, sizeof(buf), &frame, &consumed);
 
     CHECK(r == GW_PARSE_BAD_COMMAND);
@@ -54,9 +54,9 @@ static void test_len_below_minimum(void)
 
 static void test_cmd_above_max_cmd(void)
 {
-    uint8_t buf[] = {GW_MAX_CMD + 1, 2};
-    gw_frame_t frame;
-    uint32_t consumed;
+    uint8_t           buf[] = {GW_MAX_CMD + 1, 2};
+    gw_frame_t        frame;
+    uint32_t          consumed;
     gw_parse_result_t r = gw_framing_parse(buf, sizeof(buf), &frame, &consumed);
 
     CHECK(r == GW_PARSE_BAD_COMMAND);
@@ -65,9 +65,9 @@ static void test_cmd_above_max_cmd(void)
 
 static void test_cmd_at_max_cmd_boundary(void)
 {
-    uint8_t buf[] = {GW_MAX_CMD, 2};
-    gw_frame_t frame;
-    uint32_t consumed;
+    uint8_t           buf[] = {GW_MAX_CMD, 2};
+    gw_frame_t        frame;
+    uint32_t          consumed;
     gw_parse_result_t r = gw_framing_parse(buf, sizeof(buf), &frame, &consumed);
 
     CHECK(r == GW_PARSE_OK);
@@ -77,9 +77,9 @@ static void test_cmd_at_max_cmd_boundary(void)
 
 static void test_build_response(void)
 {
-    uint8_t out[16];
-    uint8_t data[] = {0xAA, 0xBB};
-    uint32_t len = gw_framing_build_response(GW_CMD_GET_INFO, GW_ACK_OKAY, data, sizeof(data), out);
+    uint8_t  out[16];
+    uint8_t  data[] = {0xAA, 0xBB};
+    uint32_t len    = gw_framing_build_response(GW_CMD_GET_INFO, GW_ACK_OKAY, data, sizeof(data), out);
 
     CHECK(len == 4);
     CHECK(out[0] == GW_CMD_GET_INFO);

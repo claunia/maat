@@ -7,7 +7,4 @@
  * firmware contains a magic address for it. */
 extern const maat_image_header_t __header_start__;
 
-const maat_image_header_t *image_header_get(void)
-{
-    return &__header_start__;
-}
+const maat_image_header_t *image_header_get(void) { return &__header_start__; }

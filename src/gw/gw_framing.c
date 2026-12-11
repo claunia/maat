@@ -22,8 +22,8 @@ gw_parse_result_t gw_framing_parse(const uint8_t *buf, uint32_t available, gw_fr
     {
         /* No frame boundary can be trusted after this: drop everything
          * buffered. The host resynchronises with BAUD_CLEAR_COMMS. */
-        out->cmd = cmd;
-        out->len = len;
+        out->cmd  = cmd;
+        out->len  = len;
         *consumed = available;
         return GW_PARSE_BAD_COMMAND;
     }
@@ -36,8 +36,7 @@ gw_parse_result_t gw_framing_parse(const uint8_t *buf, uint32_t available, gw_fr
 
     out->cmd = cmd;
     out->len = len;
-    for(i = 0; i < (uint8_t)(len - 2u) && i < GW_FRAME_MAX_ARGS; i++)
-        out->args[i] = buf[2 + i];
+    for(i = 0; i < (uint8_t)(len - 2u) && i < GW_FRAME_MAX_ARGS; i++) out->args[i] = buf[2 + i];
 
     *consumed = len;
 
@@ -50,8 +49,7 @@ uint32_t gw_framing_build_response(uint8_t cmd, uint8_t ack, const uint8_t *data
 
     out[0] = cmd;
     out[1] = ack;
-    for(i = 0; i < data_len; i++)
-        out[2 + i] = data[i];
+    for(i = 0; i < data_len; i++) out[2 + i] = data[i];
 
     return (uint32_t)(2 + data_len);
 }

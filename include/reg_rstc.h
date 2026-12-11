@@ -16,9 +16,9 @@ typedef struct
 
 #define RSTC ((volatile rstc_regs_t *)0xFFFFFD00U)
 
-#define RSTC_KEY            0xA5000000u
-#define RSTC_CR_PROCRST     (1u << 0)
-#define RSTC_CR_PERRST      (1u << 2)
-#define RSTC_CR_EXTRST      (1u << 3)
+#define RSTC_KEY 0xA5000000u
+#define RSTC_CR_PROCRST (1u << 0)
+#define RSTC_CR_PERRST (1u << 2)
+#define RSTC_CR_EXTRST (1u << 3)
 
 #endif /* MAAT_REG_RSTC_H */
