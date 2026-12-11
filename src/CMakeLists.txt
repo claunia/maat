@@ -23,6 +23,7 @@ add_executable(maat
     gw/gw_info.c
     gw/gw_dispatch.c
     led/led_status.c
+    flux/flux_encode.c
     flux/flux_fiq.S
     flux/flux_capture.c
     main.c

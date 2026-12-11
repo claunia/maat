@@ -11,10 +11,10 @@
  * hardware dependency: exercised directly by tests/test_flux_encode.c
  * and tests/test_flux_decode_roundtrip.c with the native compiler.
  *
- * This is the reference model of the encoding. The firmware itself
- * encodes inside the capture interrupt, in assembly
- * (src/flux/flux_fiq.S), and so doesn't link this file; that code is
- * checked on hardware by decoding what it produces.
+ * The capture interrupt (src/flux/flux_fiq.S) encodes flux intervals
+ * itself, in assembly; this file is the reference model for that code,
+ * and the firmware uses flux_encode_n28() for index pulses, which the
+ * read loop writes into the stream.
  *
  * Every function writes to out and returns the number of bytes written.
  * out must have room for the worst case: 7 bytes (flux_encode_interval,

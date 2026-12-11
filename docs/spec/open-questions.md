@@ -25,6 +25,3 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
     *Interim:* the position is kept per unit; it becomes unknown on RESET, on a bus type change and on an aborted seek.
 10. **NOCLICK_STEP away from cylinder 0.** Not specified.
     *Interim:* seek to cylinder 0 first, then send the outward step.
-11. **Capture arrangement.** 05-flux-capture.md (5.1) suggests resetting the counter on every edge. Ma'at lets the
-    counter run free and subtracts consecutive captures, so a late interrupt merges intervals without losing time. It
-    needs register B loaded on the rising edge of each pulse. Say so in 5.1 if this is to be the reference.

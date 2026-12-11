@@ -23,17 +23,18 @@ Ma'at is not affiliated with, or endorsed by, the makers of KryoFlux or Greasewe
 
 ## Status
 
-Ma'at runs on real hardware and has been checked against known disk images:
+Ma'at runs on real hardware and has been checked against known disk images and a real drive:
 
 - Flux read from a Gotek serving HFE images matches the images exactly, at DD (250 kbit/s) and HD (500 kbit/s): every
-  interval between transitions, over more than a million intervals, with no capture overrun.
-- Greaseweazle's own host tools work with it: `gw info`, `gw bandwidth` and `gw read` (whole 720 KiB and 1.44 MiB
-  disks, every sector found).
+  interval between transitions, over more than a million intervals.
+- A real PC 3.5" HD drive reads cleanly: 120 consecutive three-revolution reads (41 million transitions) without a
+  single lost transition, and `gw read --format ibm.1440` found every sector of a 1.44 MiB disk on the first pass.
+- Greaseweazle's own host tools work with it: `gw info`, `gw bandwidth` and `gw read`.
 
 Not tested yet:
 
-- Real floppy drives. So far only a Gotek emulator on a PC cable was used. Shugart units 0 and 1, the shared Shugart
-  motor line, IBM PC unit 1 and the effect of the board's JP1/JP2 jumpers are unverified.
+- A second drive, and the Shugart bus with real drives: IBM PC unit 1, Shugart units 0 and 1, the shared Shugart motor
+  line and the effect of the board's JP1/JP2 jumpers are unverified. (Shugart unit 2 was checked with the Gotek.)
 - Board revisions other than the one it was developed on. Revision B and later are meant to work.
 - Data rates above HD (ED, 1 Mbit/s).
 - Hosts other than Linux.
@@ -101,8 +102,9 @@ Run `maat_test` without arguments for the full list of actions.
 
 - `gw info` shows the model as "Unknown (0xFE00)" until Ma'at has a model number of its own.
 - `gw update` does not apply: Ma'at lives in RAM, and a new version is simply uploaded.
-- A read ends with a flux overflow error if the host can't keep up, or if two transitions came too close together to
-  be captured separately (closer than about 0.8 µs). Ma'at reports that instead of delivering flux it can't vouch for.
+- A read ends with a flux overflow error if the host can't keep up, or if a transition was lost because it came too
+  close to the previous one (under about 0.4 µs; real media don't do this). Ma'at reports that instead of delivering
+  flux it can't vouch for.
 - If Ma'at stops responding for 3 seconds, the board resets itself into SAM-BA.
 
 ## Checking a board against a known image

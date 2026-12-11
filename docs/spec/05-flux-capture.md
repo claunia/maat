@@ -19,8 +19,19 @@ since the previous edge directly, captured by hardware with no software latency.
 when an interval exceeded the counter range (65 536 ticks = 2.73 ms), which must be accumulated. Ma'at SHOULD use such a
 hardware capture path. Pure software edge timing won't meet the precision requirement.
 
+Ma'at uses exactly this: every falling edge of TIOA2 is the timer's external trigger and loads register A. Two
+alternatives were tried on hardware and rejected, so they are recorded here:
+- A free-running counter with register A loaded on the falling edge needs register B loaded on the rising edge (the
+  timer reloads A only after B). The timer's overrun flag covers both registers, and with a real drive the interrupt's
+  latency sometimes straddles the read pulse's rising edge: the flag then reports overruns although nothing was lost.
+- Loading both registers on the falling edge makes the timer capture only every other edge.
+
 The capture interrupt SHOULD be the **FIQ**: the AIC can route any source to FIQ ("fast forcing"), and the FIQ's
 banked registers keep it short. Nothing else may delay it by more than the shortest flux interval.
+
+Measured on the AT91SAM7S256: masking the FIQ even for a few instructions in the read loop held it off, now and then,
+for over 2 µs, enough to lose a transition at HD rates (about once in 6 million). The cause wasn't found. Ma'at never
+masks the FIQ while a read is running. Index pulses must not hold the FIQ for long either (5.3).
 
 PA30 is also the IRQ1 input, which can interrupt on the `/INDEX` falling edge. At that moment, the running count of the
 capture timer is exactly "ticks since the last flux transition", which is what the stream needs (5.3).

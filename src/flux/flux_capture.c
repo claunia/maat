@@ -6,6 +6,7 @@
 #include "cpu.h"
 #include "delay.h"
 #include "flux_capture.h"
+#include "flux_encode.h"
 #include "flux_fiq.h"
 #include "gw_protocol.h"
 #include "led_status.h"
@@ -22,14 +23,15 @@
 /*
  * READ_FLUX (docs/spec/05-flux-capture.md).
  *
- * Capture hardware: /RDATA is TIOA2. Timer/counter 2 counts the sample
- * clock without ever being reset; a falling edge copies the count to
- * register A and raises the FIQ (src/flux/flux_fiq.S), which writes the
- * encoded stream to the flux buffer. The rising edge loads register B:
- * the timer only reloads A once B has been loaded.
+ * Capture hardware: /RDATA is TIOA2. Every falling edge triggers timer/
+ * counter 2, which copies its count (the interval since the previous
+ * edge) to register A, restarts from zero and raises the FIQ
+ * (src/flux/flux_fiq.S). The handler writes the encoded stream to the
+ * flux buffer.
  *
- * /INDEX is IRQ1, edge-triggered and forced to the same FIQ, where it is
- * timestamped with the running count.
+ * /INDEX is IRQ1, edge-triggered and forced to the same FIQ, which takes
+ * the running count as the time since the last transition and queues the
+ * pulse; this file writes it into the stream at the right point.
  *
  * This file starts and stops the capture, copies the buffer to bulk IN
  * and applies the stop conditions. Their timing comes from the delay
@@ -37,31 +39,28 @@
  * pass of the loop, a few tens of microseconds. The stream itself is
  * accurate to one tick, because the hardware takes the timestamps.
  *
- * Measurements (AT91SAM7S256 at MCK = 48.05 MHz, firmware built -Os, a
- * Gotek serving a 720 KiB MFM image at 233 000 transitions per second):
+ * Measurements (AT91SAM7S256 at MCK = 48.05 MHz, firmware built -Os):
  *
- * - CPU time per flux transition: 0.73 us (35 MCK cycles), from interrupt
- *   entry to return. Method: a read loop that only counts its passes
- *   made 139 650 per second with no flux and 115 887 with flux; the
- *   difference is the time the interrupt took.
- * - That leaves 83 % of the CPU for the read loop at DD rates and about
- *   73 % at HD rates (375 000 transitions per second; calculated).
+ * - CPU time per flux transition: 0.64 us (31 MCK cycles), from interrupt
+ *   entry to return. Method: a read loop that only counts its passes ran
+ *   116 290 times a second with no flux and 82 885 times with a real
+ *   PC drive delivering 447 000 transitions a second (HD); the
+ *   difference is the time the interrupt took. That leaves 71 % of the
+ *   CPU for the read loop at HD rates.
  * - Bulk IN through this path carries 870 kB/s (SOURCE_BYTES, through
- *   three hubs), against about 233 kB/s needed for DD and 375 kB/s for HD.
- * - Shortest interval: the handler reads a capture about 0.35 us after
- *   its edge when it isn't delayed. The worst delay is the longest
- *   instruction it can interrupt plus the few instructions that mask the
- *   FIQ in flux_fiq.S, about 0.4 us more. Transitions 0.8 us apart or
- *   more are therefore always captured separately; closer ones can be
- *   merged into one interval, which the overrun counter reports. No
- *   overrun was seen in any DD or HD read.
- * - HD (a 500 kbit/s MFM image, up to 485 000 transitions per second):
- *   the stream went out at up to 485 kB/s with no overrun and no buffer
- *   overflow.
- * - Accuracy: every interval read from the Gotek fixtures DSKA0080 (DD)
- *   and DSKA0085 (HD) equals the image's, over 12 revolutions each; no
- *   interval is more than 1 tick away from a whole number of bit cells
- *   at HD.
+ *   three hubs), against about 233 kB/s needed for DD and 450 kB/s for HD.
+ * - Shortest interval: the handler reads register A within about 0.4 us
+ *   of its edge, and nothing masks the FIQ for longer than a few
+ *   instructions. Two transitions closer than that would lose one, which
+ *   the overrun counter reports and the read fails on. None was seen.
+ * - Real drive (PC 3.5" HD drive, 1.44 MiB disk, IBM PC unit 0): 120
+ *   reads of 3 revolutions, 41 million transitions, no overrun and no
+ *   buffer overflow; "gw read --format ibm.1440" found 2880 of 2880
+ *   sectors on the first pass.
+ * - Gotek (HFE images): every interval read from the fixtures DSKA0080
+ *   (DD) and DSKA0085 (HD) equals the image's, over 12 revolutions each;
+ *   no interval is more than 1 tick away from a whole number of bit
+ *   cells at HD.
  */
 
 _Static_assert(offsetof(flux_fiq_state_t, index_count) == FLUX_STATE_INDEX_COUNT, "flux_fiq.h offsets");
@@ -71,13 +70,19 @@ _Static_assert(offsetof(flux_fiq_state_t, index_mask) == FLUX_STATE_INDEX_MASK, 
 _Static_assert(offsetof(flux_fiq_state_t, index_masked) == FLUX_STATE_INDEX_MASKED, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, save_r0) == FLUX_STATE_SAVE_R0, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, save_r1) == FLUX_STATE_SAVE_R1, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, save_sr) == FLUX_STATE_SAVE_SR, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, index_taken) == FLUX_STATE_INDEX_TAKEN, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, index_queue) == FLUX_STATE_INDEX_QUEUE, "flux_fiq.h offsets");
+_Static_assert(sizeof(flux_fiq_state.index_queue[0]) == 8, "flux_fiq.S indexes the queue in steps of 8");
 
 #define FLUX_BUF ((uint8_t *)FLUX_BUF_START)
 
 #define NO_INDEX_TICKS 48054857u /* 2.0 s (5.2) */
 #define TICKS_PER_US 24u
 
-#define CAPTURE_MODE (TC_CMR_TCCLKS_MCK2 | TC_CMR_LDRA_FALLING | TC_CMR_LDRB_RISING)
+/* Every falling edge of TIOA2 triggers the timer: the count goes to
+ * register A and the counter restarts from zero (flux_fiq.S). */
+#define CAPTURE_MODE (TC_CMR_TCCLKS_MCK2 | TC_CMR_ABETRG | TC_CMR_ETRGEDG_FALLING | TC_CMR_LDRA_FALLING)
 #define CAPTURE_SOURCES ((1u << AIC_SRC_TC2) | (1u << AIC_SRC_IRQ1))
 
 flux_fiq_state_t flux_fiq_state;
@@ -112,6 +117,7 @@ static void capture_start(const flux_read_args_t *args)
     flux_fiq_state.ring_full    = 0;
     flux_fiq_state.index_mask   = args->index_mask;
     flux_fiq_state.index_masked = 0;
+    flux_fiq_state.index_taken  = 0;
 
     flux_fiq_setup(FLUX_BUF);
 
@@ -135,14 +141,6 @@ static void capture_start(const flux_read_args_t *args)
 
     /* The sample cursor starts here: the counter restarts from 0. */
     TC2->TC_CCR = TC_CCR_CLKEN | TC_CCR_SWTRG;
-
-#ifdef MAAT_TEST_CAPTURE_GAP_MS
-    /* Test builds only: ignore flux for a while, so the stream starts
-     * with a long gap that has index pulses in it. A drive emulator
-     * can't produce one. */
-    delay_ms(MAAT_TEST_CAPTURE_GAP_MS);
-    TC2->TC_CMR = CAPTURE_MODE;
-#endif
 }
 
 static void capture_stop(void)
@@ -151,6 +149,31 @@ static void capture_stop(void)
     AIC->AIC_IDCR = CAPTURE_SOURCES;
     TC2->TC_IDR   = 0xFFFFFFFFu;
     TC2->TC_CCR   = TC_CCR_CLKDIS;
+}
+
+/* Sends FLUXOP_INDEX for a pulse `ticks` after the sample cursor,
+ * preceded by FLUXOP_SPACE for every whole chunk the offset holds (the
+ * capture interrupt has moved its cursor by the same amount). False if
+ * the host went away or aborted. */
+static bool send_index(uint32_t ticks)
+{
+    uint8_t op[6];
+
+    for(; ticks >= FLUX_SPACE_CHUNK; ticks -= FLUX_SPACE_CHUNK)
+    {
+        op[0] = 0xFF;
+        op[1] = FLUXOP_SPACE;
+        flux_encode_n28(FLUX_SPACE_CHUNK, op + 2);
+
+        if(!usb_bulk_tx_write(op, sizeof(op))) return false;
+    }
+
+    op[0] = 0xFF;
+    op[1] = FLUXOP_INDEX;
+    flux_encode_n28(ticks, op + 2);
+    gw_dispatch_bw_account(sizeof(op));
+
+    return usb_bulk_tx_write(op, sizeof(op));
 }
 
 uint8_t flux_capture_read(const flux_read_args_t *args)
@@ -192,10 +215,31 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
         if(available == 0 && flux_fiq_state.ring_full) available = FLUX_BUF_SIZE;
 
-        while(available > 0)
+        for(;;)
         {
             uint32_t chunk = (uint32_t)(FLUX_BUF + FLUX_BUF_SIZE - tail);
             uint32_t sent;
+
+            /* An index pulse recorded at this point of the stream goes
+             * out before the bytes that follow it. */
+            if(flux_fiq_state.index_taken != flux_fiq_state.index_count)
+            {
+                uint32_t slot     = flux_fiq_state.index_taken & (FLUX_INDEX_QUEUE_LEN - 1u);
+                uint32_t distance = (uint32_t)(flux_fiq_state.index_queue[slot].position - tail) & (FLUX_BUF_SIZE - 1u);
+
+                if(distance == 0)
+                {
+                    if(!send_index(flux_fiq_state.index_queue[slot].ticks)) break;
+
+                    flux_fiq_state.index_taken++;
+
+                    continue;
+                }
+
+                if(chunk > distance) chunk = distance;
+            }
+
+            if(available == 0) break;
 
             if(chunk > available) chunk = available;
 
@@ -217,7 +261,7 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
         if(!capturing)
         {
-            if(available == 0) break;
+            if(available == 0 && flux_fiq_state.index_taken == flux_fiq_state.index_count) break;
 
             continue;
         }
@@ -225,6 +269,13 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
         count = (uint16_t)TC0->TC_CV;
         elapsed += (uint16_t)(count - last_count);
         last_count = count;
+
+#ifdef MAAT_TEST_CAPTURE_GAP_MS
+        /* Test builds only: ignore flux for a while, so the stream starts
+         * with a long gap that has index pulses in it. A drive can't
+         * produce one. Until then the timer only counts. */
+        if(TC2->TC_CMR != CAPTURE_MODE && elapsed >= MAAT_TEST_CAPTURE_GAP_MS * 24027u) TC2->TC_CMR = CAPTURE_MODE;
+#endif
 
         if(flux_fiq_state.ring_full)
         {

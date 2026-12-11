@@ -61,7 +61,7 @@ a behaviour-level specification comes out of that work.
 | `src/usb/` | USB device port, control transfers, CDC-ACM, bulk endpoints, descriptors |
 | `src/gw/` | Greaseweazle protocol: framing, command dispatcher, GET_INFO |
 | `src/floppy/` | Drive control: bus types, select, motor, head, seek |
-| `src/flux/` | Flux capture: the FIQ handler (`flux_fiq.S`) and the READ_FLUX loop. `flux_encode.c` is the reference model of the stream encoding for the host tests; the firmware doesn't link it |
+| `src/flux/` | Flux capture: the FIQ handler (`flux_fiq.S`) and the READ_FLUX loop. `flux_encode.c` is the reference model of the stream encoding, also used for index pulses |
 | `src/led/`, `src/main.c` | Status LEDs, start-up sequence and main loop |
 | `tests/` | Host-side unit tests for code that doesn't need the hardware (stream encoding, protocol framing, ring buffer, USB descriptors, bus mappings) |
 | `tools/` | Host-side tools: SAM-BA uploader, protocol test client, HFE fixture comparison, the build's header patcher, udev rule |
