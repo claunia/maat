@@ -37,6 +37,9 @@ Ma'at runs on real hardware and has been checked against known disk images and a
   seeks across the whole disk with recalibration from an unknown position, disk change (latched on eject, cleared by
   the no-click step), write protect, and drive off when the host suspends the USB port.
 - Greaseweazle's own host tools work with it: `gw info`, `gw bandwidth` and `gw read`.
+- On macOS (Apple Silicon, libusb 1.0.30) the host tools build and work: the board is found in SAM-BA, Ma'at uploads,
+  reads a Gotek at DD and returns to SAM-BA. `maat_upload` and `maat_test` must run as root there: macOS's own CDC
+  driver holds the board, and libusb can only take it over with `sudo`.
 
 Not tested yet:
 
@@ -48,7 +51,7 @@ Not tested yet:
   Revision B and later are meant to work.
 - 5.25" drives.
 - Data rates above HD (ED, 1 Mbit/s).
-- Hosts other than Linux.
+- Hosts other than Linux and macOS.
 
 The USB product ID and the Greaseweazle hardware model number are provisional. See `docs/spec/open-questions.md`.
 
