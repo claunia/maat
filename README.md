@@ -31,6 +31,8 @@ Ma'at runs on real hardware and has been checked against known disk images and a
   consecutive three-revolution reads (41 million transitions) without a single lost transition, and
   `gw read --format ibm.1440` read a 1.44 MiB disk on the first pass, byte-identical to an image of the same disk made
   with other hardware.
+- The same drive also read a DD disk (720 KiB, 250 kbit/s): an old, scratched disk shedding its coating, read once
+  as raw flux. The undamaged cylinders 0–27 gave 494 of their 504 sectors; the scratched cylinders 28–79 gave none.
 - With that drive, the drive control behaves as it should: motor on and off with spin-up delay, the command watchdog,
   seeks across the whole disk with recalibration from an unknown position, disk change (latched on eject, cleared by
   the no-click step), write protect, and drive off when the host suspends the USB port.
@@ -44,7 +46,7 @@ Not tested yet:
 - Real drives on the Shugart bus (a straight cable). Shugart unit 2 was checked with a Gotek.
 - Board revisions other than the one it was developed on (revision C or later; it has the disk change line).
   Revision B and later are meant to work.
-- Real drives at DD, and 5.25" drives. DD was checked with a Gotek only.
+- 5.25" drives.
 - Data rates above HD (ED, 1 Mbit/s).
 - Hosts other than Linux.
 
