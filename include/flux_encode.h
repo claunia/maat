@@ -9,10 +9,12 @@
  * Flux stream byte encoding (docs/spec/05-flux-capture.md, 5.3), matching
  * Greaseweazle's host decoder (usb.py, _decode_flux). Pure functions, no
  * hardware dependency: exercised directly by tests/test_flux_encode.c
- * and tests/test_flux_decode_roundtrip.c with the native compiler. The
- * FIQ capture driver that will produce real tick counts is a later
- * milestone; these encoders are written now because they have no
- * hardware dependency at all.
+ * and tests/test_flux_decode_roundtrip.c with the native compiler.
+ *
+ * This is the reference model of the encoding. The firmware itself
+ * encodes inside the capture interrupt, in assembly
+ * (src/flux/flux_fiq.S), and so doesn't link this file; that code is
+ * checked on hardware by decoding what it produces.
  *
  * Every function writes to out and returns the number of bytes written.
  * out must have room for the worst case: 7 bytes (flux_encode_interval,

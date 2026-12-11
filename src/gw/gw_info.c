@@ -4,6 +4,7 @@
 
 #include "gw_info.h"
 #include "image_header.h"
+#include "memory_map.h"
 
 void gw_info_build_firmware(gw_info_t *info)
 {
@@ -22,5 +23,5 @@ void gw_info_build_firmware(gw_info_t *info)
     info->mcu_id = 0;
     info->mcu_mhz = MAAT_MCU_MHZ;
     info->mcu_sram_kb = MAAT_MCU_SRAM_KB;
-    info->usb_buf_kb = MAAT_FLUX_BUFFER_KB;
+    info->usb_buf_kb = FLUX_BUF_SIZE / 1024u;
 }

@@ -23,7 +23,7 @@ add_executable(maat
     gw/gw_info.c
     gw/gw_dispatch.c
     led/led_status.c
-    flux/flux_encode.c
+    flux/flux_fiq.S
     flux/flux_capture.c
     main.c
 )
@@ -65,6 +65,13 @@ else()
         COMMAND ${CMAKE_COMMAND} -E echo
             "warning: Python3 not found, maat.bin header size/CRC fields are left unpatched"
         COMMENT "Skipping header patch (no Python3)")
+endif()
+
+# Test builds only: start every flux read with a gap of this many
+# milliseconds (src/flux/flux_capture.c). 0 = normal firmware.
+set(MAAT_TEST_CAPTURE_GAP_MS 0 CACHE STRING "Test only: flux-free gap at the start of a read, ms")
+if(MAAT_TEST_CAPTURE_GAP_MS GREATER 0)
+    target_compile_definitions(maat PRIVATE MAAT_TEST_CAPTURE_GAP_MS=${MAAT_TEST_CAPTURE_GAP_MS}u)
 endif()
 
 add_custom_target(size ALL

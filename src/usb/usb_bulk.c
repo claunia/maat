@@ -74,16 +74,20 @@ static uint32_t tx_load(void)
  * released when TXCOMP reports the first one sent -- TXPKTRDY first,
  * then TXCOMP is cleared.
  */
+static void tx_service_complete(void)
+{
+    if(!(udp_csr(USB_EP_BULK_IN) & UDP_CSR_TXCOMP)) return;
+
+    if(tx_banks == 2) udp_csr_set(USB_EP_BULK_IN, UDP_CSR_TXPKTRDY);
+
+    udp_csr_clear(USB_EP_BULK_IN, UDP_CSR_TXCOMP);
+
+    if(tx_banks > 0) tx_banks--;
+}
+
 static void poll_tx(void)
 {
-    if(udp_csr(USB_EP_BULK_IN) & UDP_CSR_TXCOMP)
-    {
-        if(tx_banks == 2) udp_csr_set(USB_EP_BULK_IN, UDP_CSR_TXPKTRDY);
-
-        udp_csr_clear(USB_EP_BULK_IN, UDP_CSR_TXCOMP);
-
-        if(tx_banks > 0) tx_banks--;
-    }
+    tx_service_complete();
 
     if(tx_banks == 0 && (!ring_buffer_is_empty(&tx_ring) || tx_need_zlp))
     {
@@ -98,6 +102,40 @@ static void poll_tx(void)
         tx_load();
         tx_banks = 2;
     }
+}
+
+uint32_t usb_bulk_tx_direct(const uint8_t *data, uint32_t len)
+{
+    if(!usb_is_configured() || seen_epoch != usb_config_epoch()) return 0;
+
+    if(!ring_buffer_is_empty(&tx_ring))
+    {
+        poll_tx();
+
+        return 0;
+    }
+
+    tx_service_complete();
+
+    if(len > USB_BULK_MAX_PACKET) len = USB_BULK_MAX_PACKET;
+
+    if(tx_banks == 0 && len > 0)
+    {
+        udp_ep_fill(USB_EP_BULK_IN, data, len);
+        udp_csr_set(USB_EP_BULK_IN, UDP_CSR_TXPKTRDY);
+        tx_banks = 1;
+    }
+    else if(tx_banks == 1 && len == USB_BULK_MAX_PACKET)
+    {
+        udp_ep_fill(USB_EP_BULK_IN, data, len);
+        tx_banks = 2;
+    }
+    else
+        return 0;
+
+    tx_need_zlp = len == USB_BULK_MAX_PACKET;
+
+    return len;
 }
 
 void usb_bulk_poll(void)

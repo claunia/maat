@@ -27,7 +27,7 @@
     .extern __bss_start__
     .extern __bss_end__
     .extern __irq_stack_top__
-    .extern __fiq_stack_top__
+    .extern __fault_stack_top__
     .extern __svc_stack_top__
 
 /* ---- 0x00202000: the 0x40-byte image header ---- */
@@ -95,26 +95,21 @@ _reset:
     orr     r0, r0, #0xD3          /* SVC, I=1, F=1 */
     msr     cpsr_c, r0
 
-    /* Set up the FIQ-mode stack pointer. */
-    mrs     r0, cpsr
-    bic     r0, r0, #0x1F
-    orr     r0, r0, #0xD1          /* FIQ, I=1, F=1 */
-    msr     cpsr_c, r0
-    ldr     sp, =__fiq_stack_top__
-
-    /* Abort and undefined modes share that stack: a fault never returns
-     * (see the fault handlers below), and the FIQ handler uses no stack. */
+    /* FIQ mode needs no stack: the flux capture handler keeps its state
+     * in the banked registers, r13 included (src/flux/flux_fiq.S).
+     * Abort and undefined modes share a small stack: a fault never
+     * returns (see the fault handlers below). */
     mrs     r0, cpsr
     bic     r0, r0, #0x1F
     orr     r0, r0, #0xD7          /* ABT, I=1, F=1 */
     msr     cpsr_c, r0
-    ldr     sp, =__fiq_stack_top__
+    ldr     sp, =__fault_stack_top__
 
     mrs     r0, cpsr
     bic     r0, r0, #0x1F
     orr     r0, r0, #0xDB          /* UND, I=1, F=1 */
     msr     cpsr_c, r0
-    ldr     sp, =__fiq_stack_top__
+    ldr     sp, =__fault_stack_top__
 
     /* Set up the IRQ-mode stack pointer. */
     mrs     r0, cpsr
@@ -196,15 +191,3 @@ _irq_handler:
     str     r0, [r0]                /* any value written ends the interrupt */
 
     ldmfd   sp!, {r0-r3, r12, pc}^
-
-/* ---- FIQ handler ----
- *
- * Placeholder for this pass: no source is fast-forced to FIQ yet (flux
- * capture, which owns this vector, is a later milestone). FIQ mode's own
- * banked r8-r14/SPSR mean this never needs to touch any stack; the real
- * handler must keep that property (docs/spec/05-flux-capture.md: the
- * capture interrupt must not be delayed by anything else). */
-
-    .global _fiq_handler
-_fiq_handler:
-    subs    pc, lr, #4

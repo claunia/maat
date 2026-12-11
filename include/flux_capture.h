@@ -21,6 +21,11 @@ void flux_capture_init(void);
  * reports. If the host aborts, no end-of-stream is sent. */
 uint8_t flux_capture_read(const flux_read_args_t *args);
 
+/* Captures the interrupt came too late for during the last read: two
+ * transitions were then reported as one interval of their summed
+ * length. 0 on a healthy read. */
+uint32_t flux_capture_overruns(void);
+
 /* Byte accounting for the bandwidth statistics (gw_dispatch.c). */
 void gw_dispatch_bw_account(uint32_t bytes);
 

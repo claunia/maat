@@ -34,6 +34,13 @@ uint32_t usb_bulk_tx_free_space(void);
  * (usb_abort_pending()). */
 bool usb_bulk_tx_write(const uint8_t *data, uint32_t len);
 
+/* Sends up to one packet straight from the caller's memory, without the
+ * TX buffer: the flux stream's path. Returns the number of bytes taken:
+ * 0 when no endpoint bank is free yet, or while queued bytes are still
+ * waiting to go out first. A short packet is only taken when both banks
+ * are empty, so the stream goes out in full packets when it is busy. */
+uint32_t usb_bulk_tx_direct(const uint8_t *data, uint32_t len);
+
 /* True when nothing is queued and nothing is waiting in the endpoint. */
 bool usb_bulk_tx_is_empty(void);
 

@@ -26,7 +26,7 @@
 #define PIN_SETTLE_US 1000u /* after a density (pin 2) change, 06-drive-control.md 6.3 */
 #define BOOTLOADER_FLUSH_MS 250u
 #define BANDWIDTH_WINDOW_MS 50u
-#define SWITCH_BYTES_PER_POLL 64u
+#define SOURCE_CHUNK_BYTES 64u
 
 static uint8_t  last_flux_status = GW_ACK_OKAY;
 static uint32_t last_command_ms;
@@ -112,6 +112,7 @@ static void cmd_get_info(const gw_frame_t *f)
     uint8_t         info[GW_INFO_SIZE];
     gw_drive_info_t drive;
     uint8_t         idx = f->args[0];
+    uint32_t        overruns;
 
     memset(info, 0, sizeof(info));
 
@@ -124,6 +125,11 @@ static void cmd_get_info(const gw_frame_t *f)
     case GW_GETINFO_BANDWIDTH:
         memcpy(info, &bw_min, sizeof(bw_min));
         memcpy(info + sizeof(bw_min), &bw_max, sizeof(bw_max));
+
+        /* Maat extension, in bytes the protocol leaves unused: capture
+         * overruns during the last READ_FLUX (flux_capture.h). */
+        overruns = flux_capture_overruns();
+        memcpy(info + sizeof(bw_min) + sizeof(bw_max), &overruns, sizeof(overruns));
         break;
 
     case GW_GETINFO_CURRENT_DRIVE:
@@ -218,7 +224,7 @@ static void cmd_source_bytes(const gw_frame_t *f)
 {
     uint32_t count = get32(f->args);
     uint32_t r     = get32(f->args + 4);
-    uint8_t  chunk[SWITCH_BYTES_PER_POLL];
+    uint8_t  chunk[SOURCE_CHUNK_BYTES];
 
     reply(f->cmd, GW_ACK_OKAY);
     bw_start();
@@ -234,9 +240,15 @@ static void cmd_source_bytes(const gw_frame_t *f)
             r        = pattern_next(r);
         }
 
-        if(!usb_bulk_tx_write(chunk, n)) return;
+        /* Straight to the endpoint, as the flux stream goes: this
+         * measures the path that matters. */
+        while(usb_bulk_tx_direct(chunk, n) == 0)
+        {
+            usb_bulk_poll();
 
-        usb_bulk_poll();
+            if(!usb_is_configured() || usb_abort_pending()) return;
+        }
+
         gw_dispatch_bw_account(n);
         count -= n;
     }

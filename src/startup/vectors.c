@@ -12,6 +12,12 @@
 extern const uint32_t vectors_template[];
 extern const uint32_t vectors_template_end[];
 
+extern void _fiq_handler(void); /* src/flux/flux_fiq.S */
+
+#define FIQ_VECTOR 0x1Cu
+#define ARM_BRANCH 0xEA000000u /* "b", condition always */
+#define ARM_PC_AHEAD 8u        /* the PC reads two instructions ahead */
+
 #define SRAM_BASE ((volatile uint32_t *)0x00200000U)
 #define LOW_BASE ((volatile uint32_t *)0x00000000U)
 
@@ -47,6 +53,13 @@ void vectors_install(void)
     const uint32_t    *src = vectors_template;
 
     while(src < vectors_template_end) *dst++ = *src++;
+
+    /* The FIQ vector branches straight to the flux capture handler: two
+     * cycles less per flux transition than loading the address from the
+     * table. The CPU executes it at address 0x1C, so the offset is
+     * relative to that, not to where the word is written. */
+    SRAM_BASE[FIQ_VECTOR / 4] =
+        ARM_BRANCH | ((((uint32_t)(uintptr_t)_fiq_handler - FIQ_VECTOR - ARM_PC_AHEAD) >> 2) & 0x00FFFFFFu);
 
     if(!sram_is_remapped()) MC_RCR = MC_RCR_RCB;
 }

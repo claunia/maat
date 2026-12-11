@@ -52,6 +52,7 @@ typedef struct
 #define TC_CMR_ETRGEDG_FALLING (2u << 8)  /* external trigger on a falling edge */
 #define TC_CMR_ABETRG          (1u << 10) /* TIOA is the external trigger */
 #define TC_CMR_LDRA_FALLING    (2u << 16) /* load RA on a falling edge of TIOA */
+#define TC_CMR_LDRB_RISING     (1u << 18) /* load RB on a rising edge of TIOA */
 
 /* TC_SR / TC_IER / TC_IDR / TC_IMR bits */
 #define TC_SR_COVFS (1u << 0) /* counter overflow */

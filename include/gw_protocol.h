@@ -115,13 +115,9 @@ typedef struct __attribute__((packed))
 #define GW_HW_MODEL_UNKNOWN    0xFEu
 #define GW_HW_SUBMODEL_UNKNOWN 0x00u
 
-/* Must match ld/maat.ld's MAAT_FLUX_BUF_SIZE (bytes), rounded down to
- * KiB, until the flux capture milestone sizes the buffer from a single
- * shared definition. */
 #define MAAT_SAMPLE_FREQ_HZ 24027428u
 #define MAAT_MCU_MHZ        48u
 #define MAAT_MCU_SRAM_KB    64u
-#define MAAT_FLUX_BUFFER_KB 32u
 
 /* ---- SET_PARAMS / GET_PARAMS index 0: delays (06-drive-control.md, 6.3) ---- */
 

@@ -37,7 +37,7 @@ enum
     CMD_NOCLICK_STEP    = 22,
 };
 
-#define IO_TIMEOUT_MS 3000u
+#define IO_TIMEOUT_MS 10000u
 #define CDC_SET_LINE_CODING 0x20u
 
 static const char *const ack_names[] = {"OKAY",           "BAD_COMMAND",  "NO_INDEX",    "NO_TRK0",     "FLUX_OVERFLOW",
@@ -145,6 +145,7 @@ static void do_info(void)
         read_exact(info, sizeof(info), IO_TIMEOUT_MS);
         printf("  bandwidth: min %u bytes / %u us, max %u bytes / %u us\n", get32(info), get32(info + 4),
                get32(info + 8), get32(info + 12));
+        printf("  capture overruns in the last read: %u\n", get32(info + 16));
     }
 
     for(idx = 7; idx <= 9; idx++)
@@ -292,6 +293,11 @@ static uint32_t read_n28(void)
 /* READ_FLUX: decodes the stream as it arrives. `save` receives one
  * line per event: "F <ticks>" for a flux interval, "I <ticks since
  * previous flux>" for an index pulse. */
+/* Test hooks for do_read(): wait before collecting the stream (fills the
+ * device's buffer), or abort after the ACK with BAUD_CLEAR_COMMS. */
+static unsigned read_stall_ms;
+static bool     read_abort;
+
 static void do_read(uint32_t revolutions, uint32_t ticks, FILE *save, FILE *raw)
 {
     enum
@@ -312,6 +318,18 @@ static void do_read(uint32_t revolutions, uint32_t ticks, FILE *save, FILE *raw)
     args[5] = 0;
 
     if(report("READ_FLUX", command(CMD_READ_FLUX, args, 6)) != 0) return;
+
+    if(read_stall_ms) usleep(read_stall_ms * 1000);
+
+    if(read_abort)
+    {
+        uint8_t scratch[256];
+
+        read_exact(scratch, sizeof(scratch), IO_TIMEOUT_MS);
+        printf("  got %zu stream bytes, aborting\n", sizeof(scratch));
+
+        return;
+    }
 
     for(;;)
     {
@@ -415,6 +433,8 @@ static void usage(void)
           "  read <revs> [file]    READ_FLUX for whole revolutions; events to file\n"
           "  readticks <n> [file]  READ_FLUX for n sample ticks\n"
           "  readraw <revs> <file> READ_FLUX, saving the undecoded stream\n"
+          "  stall <ms>            make later reads wait before collecting data\n"
+          "  abortnext             make the next read stop after its first bytes\n"
           "  status                GET_FLUX_STATUS\n"
           "  bw <bytes>            SOURCE_BYTES and SINK_BYTES throughput\n"
           "  raw <cmd> [bytes...] ; send any command, print ACK and pending bytes\n"
@@ -551,6 +571,14 @@ int main(int argc, char **argv)
 
             i += path ? 2 : 1;
         }
+        else if(!strcmp(action, "stall"))
+        {
+            NEED(1);
+            read_stall_ms = ARG(1);
+            i++;
+        }
+        else if(!strcmp(action, "abortnext"))
+            read_abort = true;
         else if(!strcmp(action, "status"))
             report("GET_FLUX_STATUS", command(CMD_GET_FLUX_STATUS, NULL, 0));
         else if(!strcmp(action, "bw"))
