@@ -23,8 +23,10 @@ to assert, 01-hardware.md).
 | ≥ 3 | `ACK_BAD_UNIT` (a fourth unit would need pin 6, which Rev B boards don't have) |
 | motor (all units) | pin 16 (PA12) |
 
-These tables assume the board's JP1/JP2 jumpers in their default position. The jumpers reroute drive 1's motor and
-select between PC and Shugart wiring; their exact effect must be confirmed on hardware (open-questions.md).
+Cable pins 12 and 16 only carry PA11 and PA12 with the board's JP2 and JP1 jumpers on pins 1–2 (01-hardware.md, 1.3).
+With either jumper on pins 2–3 that pin copies drive 0's line instead: IBM PC unit 1 and Shugart units 0 and 1 then
+don't work as tabled, and the Shugart motor line follows pin 10. IBM PC unit 0 and Shugart unit 2 work in both
+positions. Ma'at can't tell which position is fitted.
 
 ## 6.2 Commands
 

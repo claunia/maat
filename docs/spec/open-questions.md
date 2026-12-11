@@ -13,8 +13,9 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
    *Interim:* "Aaru" / "Ma'at (gw-compat)".
 4. **Version numbering.** Must be ≥ 0.31 to satisfy Greaseweazle hosts.
    *Interim:* 1.0.
-5. **JP1/JP2.** Confirm on hardware how the jumpers reroute drive 1's motor/select, and adjust the bus mappings in
-   06-drive-control.md (6.1) if needed.
+5. **JP1/JP2.** Their wiring is now in 01-hardware.md (1.3), from the schematics. Still to confirm on a board: which
+   position boards ship with, and that a drive on the untwisted connector (IBM PC unit 1) and Shugart units 0/1 work
+   with pins 1–2.
 6. **Power descriptor.** Measure the board's USB current draw (MCU + LEDs, drive powered separately) and set MaxPower
    accordingly.
    *Interim:* bus-powered, 100 mA.

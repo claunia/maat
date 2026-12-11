@@ -73,8 +73,17 @@ The red power LED is wired to the 3.3 V rail and isn't controllable.
 
 ### Jumpers
 
-- **JP1, JP2**: route motor and select for drive 1 between PC (twisted-cable) and Shugart-style wiring. Firmware can't
-  read them.
+- **JP1, JP2** (all revisions): 3-pin headers that choose what drives cable pins 16 and 12, the "drive 1" motor and
+  select lines. The middle pin goes to the output buffer for the cable pin.
+
+  | Jumper | Cable pin | Pins 1–2: the MCU's own line | Pins 2–3: a copy of drive 0's line |
+  |---|---|---|---|
+  | JP1 | 16 (motor 1) | `/MOT1J`, PA12 | `/MOT0`, the same signal as cable pin 10 (PA23) |
+  | JP2 | 12 (select 1) | `/DRVS1J`, PA11 | `/DRVS0`, the same signal as cable pin 14 (PA10) |
+
+  Firmware can't read them. In the copy position (2–3), cable pins 12 and 16 follow pins 14 and 10, so one drive
+  answers to unit 0 on whichever connector of a PC cable it is attached to, and PA11/PA12 drive nothing. Only one drive
+  may then be attached. Everything in 06-drive-control.md (6.1) that uses cable pins 12 or 16 needs pins 1–2.
 - **E_/WGATE** (Rev D and later): in series with the write-gate path. **Open = write gate physically disabled.** Ma'at's
   documentation SHOULD recommend leaving it open.
 - Power-source jumper (Rev C and later): regulated 5 V vs the drive's 5 V. Not visible to firmware.

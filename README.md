@@ -36,7 +36,8 @@ Ma'at runs on real hardware and has been checked against known disk images and a
 Not tested yet:
 
 - A drive on the middle (untwisted) connector of a PC cable, drive B:, which the Greaseweazle protocol calls IBM PC
-  unit 1. It uses cable pins 12 and 16, the lines the board's JP1/JP2 jumpers route.
+  unit 1. It uses cable pins 12 and 16, which the board's JP2 and JP1 jumpers connect to the firmware only on pins
+  1–2.
 - Real drives on the Shugart bus (a straight cable). Shugart unit 2 was checked with a Gotek.
 - Board revisions other than the one it was developed on. Revision B and later are meant to work.
 - Data rates above HD (ED, 1 Mbit/s).
@@ -49,6 +50,8 @@ The USB product ID and the Greaseweazle hardware model number are provisional. S
 - A KryoFlux board (Atmel AT91SAM7S256), revision B or later.
 - The board must be in its SAM-BA boot ROM to receive Ma'at. It is after power-up or after pressing its RESET button.
   If the official firmware has been loaded since, press RESET.
+- Two drives on one cable, or the Shugart bus, need both JP1 and JP2 on pins 1–2. With a jumper on pins 2–3 the board
+  copies drive 0's select or motor line onto the drive 1 line; a single drive still works, on either connector.
 - If your board has the `E_/WGATE` jumper (revision D and later), leave it open: write gate is then disconnected in
   hardware as well.
 
