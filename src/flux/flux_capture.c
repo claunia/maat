@@ -232,6 +232,12 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
              * the ring is intact and still goes out. */
             status = GW_ACK_FLUX_OVERFLOW;
         }
+        else if(flux_fiq_state.overruns != 0)
+        {
+            /* A transition was merged with its neighbour: the read has
+             * failed. What was captured still goes out, then EOS. */
+            status = GW_ACK_FLUX_OVERFLOW;
+        }
         else if(args->ticks != 0 && elapsed >= args->ticks)
             ;
         else if(args->max_index != 0)

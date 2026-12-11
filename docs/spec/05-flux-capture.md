@@ -45,6 +45,7 @@ Behaviour:
    - `max_index` index pulses seen, plus the linger time (when `max_index` is non-zero);
    - **no index pulse for 2.0 s** while `max_index` is non-zero → status `ACK_NO_INDEX`;
    - buffer overflow (5.4) → status `ACK_FLUX_OVERFLOW`;
+   - capture overrun (5.4) → status `ACK_FLUX_OVERFLOW`;
    - `BAUD_CLEAR_COMMS` or USB reset → aborted; no EOS is sent.
 5. Send the end-of-stream byte **0x00**. Status is `ACK_OKAY` unless one of the errors above occurred. The status is
    kept for `GET_FLUX_STATUS`.
@@ -91,6 +92,12 @@ Rules:
   ≥ 32 KiB); its size in KiB is reported in GET_INFO `usb_buf_kb`.
 - **Overflow**: if capture needs space that hasn't been sent yet, Maat MUST stop capturing, MUST NOT send any data that
   might have been overwritten, sends EOS, and reports `ACK_FLUX_OVERFLOW`. Data sent before that point stays valid.
+- **Capture overrun**: if a flux transition arrives before the previous one has been taken from the capture hardware,
+  the two can only be reported as one interval of their summed length. That is a merged edge, which 5.1 forbids, so the
+  read has failed: Maat MUST stop capturing, sends what it has captured so far, sends EOS, and reports
+  `ACK_FLUX_OVERFLOW`. The number of overruns in the last read is returned as a little-endian u32 in bytes 16–19 of
+  GET_INFO index 1 (bytes Greaseweazle leaves unused): non-zero means an overrun, zero with `ACK_FLUX_OVERFLOW` means
+  the buffer filled up.
 - Reference rates, for sizing and testing (measured with KryoFlux hardware, 1-byte-per-flux encoding):
   - HD MFM (500 kbit/s): about 0.35–0.48 MB/s sustained to the host.
   - DD MFM (250 kbit/s): about half that.

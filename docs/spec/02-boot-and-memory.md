@@ -55,8 +55,10 @@ Pressing the board's RESET button has the same effect, and is the fallback when 
 
 ## 2.5 Watchdog
 
-Maat MAY use the watchdog after start-up to recover from a hang. If it does, a watchdog reset also returns the board
-to SAM-BA, which is the safe state.
+Maat runs a liveness watchdog in every build, release builds included: if its main loop stops for 3 s, the board
+resets and returns to SAM-BA, which is the safe state. The loop keeps checking in during long commands (seeks, flux
+reads, waiting for a slow host), so only a real hang triggers it. It MAY be implemented in software, since the
+hardware watchdog's mode register is write-once and SAM-BA has usually written it already.
 
 ## 2.6 Image header
 

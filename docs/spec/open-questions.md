@@ -32,13 +32,6 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
     *Interim:* the ACK is sent, then the board returns to SAM-BA.
 12. **NOCLICK_STEP away from cylinder 0.** Not specified.
     *Interim:* seek to cylinder 0 first, then send the outward step.
-13. **Capture overruns.** Two transitions closer than about 0.8 µs can reach the capture interrupt as one interval of
-    their summed length. Maat counts these per read. Should such a read end with an error status?
-    *Interim:* the status stays `ACK_OKAY`; the count is returned in bytes 16–19 of GET_INFO index 1, which
-    Greaseweazle leaves unused.
-14. **Capture arrangement.** 05-flux-capture.md (5.1) suggests resetting the counter on every edge. Maat lets the
+13. **Capture arrangement.** 05-flux-capture.md (5.1) suggests resetting the counter on every edge. Maat lets the
     counter run free and subtracts consecutive captures, so a late interrupt merges intervals without losing time. It
     needs register B loaded on the rising edge of each pulse. Say so in 5.1 if this is to be the reference.
-15. **Liveness watchdog.** The firmware is built with a 3 s software deadman that returns the board to SAM-BA if the
-    main loop stops (02-boot-and-memory.md, 2.5 allows it). Keep it in release builds?
-    *Interim:* enabled (`MAAT_DEADMAN_MS`).

@@ -23,7 +23,8 @@ uint8_t flux_capture_read(const flux_read_args_t *args);
 
 /* Captures the interrupt came too late for during the last read: two
  * transitions were then reported as one interval of their summed
- * length. 0 on a healthy read. */
+ * length. Such a read stops and ends with ACK_FLUX_OVERFLOW; this count
+ * tells it apart from a full buffer, where it is 0. */
 uint32_t flux_capture_overruns(void);
 
 /* Byte accounting for the bandwidth statistics (gw_dispatch.c). */
