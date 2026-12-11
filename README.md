@@ -27,14 +27,17 @@ Ma'at runs on real hardware and has been checked against known disk images and a
 
 - Flux read from a Gotek serving HFE images matches the images exactly, at DD (250 kbit/s) and HD (500 kbit/s): every
   interval between transitions, over more than a million intervals.
-- A real PC 3.5" HD drive reads cleanly: 120 consecutive three-revolution reads (41 million transitions) without a
-  single lost transition, and `gw read --format ibm.1440` found every sector of a 1.44 MiB disk on the first pass.
+- A real PC 3.5" HD drive (jumpered DS1, as PC drives are, on the twisted connector: drive A:) reads cleanly: 120
+  consecutive three-revolution reads (41 million transitions) without a single lost transition, and
+  `gw read --format ibm.1440` read a 1.44 MiB disk on the first pass, byte-identical to an image of the same disk made
+  with other hardware.
 - Greaseweazle's own host tools work with it: `gw info`, `gw bandwidth` and `gw read`.
 
 Not tested yet:
 
-- A second drive, and the Shugart bus with real drives: IBM PC unit 1, Shugart units 0 and 1, the shared Shugart motor
-  line and the effect of the board's JP1/JP2 jumpers are unverified. (Shugart unit 2 was checked with the Gotek.)
+- A drive on the middle (untwisted) connector of a PC cable, drive B:, which the Greaseweazle protocol calls IBM PC
+  unit 1. It uses cable pins 12 and 16, the lines the board's JP1/JP2 jumpers route.
+- Real drives on the Shugart bus (a straight cable). Shugart unit 2 was checked with a Gotek.
 - Board revisions other than the one it was developed on. Revision B and later are meant to work.
 - Data rates above HD (ED, 1 Mbit/s).
 - Hosts other than Linux.
