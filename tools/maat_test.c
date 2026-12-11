@@ -1,0 +1,633 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* Test client for Maat: speaks the Greaseweazle protocol to the board's
+ * bulk endpoints through libusb. It is a bring-up and regression tool,
+ * not a dumping program, and it has no command that writes to a disk.
+ *
+ * Usage: maat_test <action> [args] [<action> [args] ...]
+ * Actions run in order, so "bus 1 select 0 motor 0 1 seek 0 read 2"
+ * is one session. Run without arguments for the list.
+ */
+
+#include <stdlib.h>
+#include <time.h>
+#include <unistd.h>
+
+#include "usb_util.h"
+
+enum
+{
+    CMD_GET_INFO        = 0,
+    CMD_SEEK            = 2,
+    CMD_HEAD            = 3,
+    CMD_SET_PARAMS      = 4,
+    CMD_GET_PARAMS      = 5,
+    CMD_MOTOR           = 6,
+    CMD_READ_FLUX       = 7,
+    CMD_GET_FLUX_STATUS = 9,
+    CMD_SWITCH_FW_MODE  = 11,
+    CMD_SELECT          = 12,
+    CMD_DESELECT        = 13,
+    CMD_SET_BUS_TYPE    = 14,
+    CMD_SET_PIN         = 15,
+    CMD_RESET           = 16,
+    CMD_SOURCE_BYTES    = 18,
+    CMD_SINK_BYTES      = 19,
+    CMD_GET_PIN         = 20,
+    CMD_NOCLICK_STEP    = 22,
+};
+
+#define IO_TIMEOUT_MS 3000u
+#define CDC_SET_LINE_CODING 0x20u
+
+static const char *const ack_names[] = {"OKAY",           "BAD_COMMAND",  "NO_INDEX",    "NO_TRK0",     "FLUX_OVERFLOW",
+                                        "FLUX_UNDERFLOW", "WRPROT",       "NO_UNIT",     "NO_BUS",      "BAD_UNIT",
+                                        "BAD_PIN",        "BAD_CYLINDER", "OUT_OF_SRAM", "OUT_OF_FLASH"};
+
+static usb_cdc_t   maat;
+static usb_spill_t spill;
+static uint32_t    sample_freq = 24027428;
+
+static const char *ack_name(uint8_t ack)
+{ return ack < sizeof(ack_names) / sizeof(ack_names[0]) ? ack_names[ack] : "?"; }
+
+static double now_seconds(void)
+{
+    struct timespec ts;
+
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+
+    return ts.tv_sec + ts.tv_nsec / 1e9;
+}
+
+static void die(const char *what, int ret)
+{
+    fprintf(stderr, "%s: %s\n", what, libusb_strerror(ret));
+    usb_cdc_close(&maat);
+    exit(1);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = v;
+    p[1] = v >> 8;
+    p[2] = v >> 16;
+    p[3] = v >> 24;
+}
+
+static uint32_t get32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+
+static void set_baud(uint32_t baud)
+{
+    uint8_t coding[7] = {0, 0, 0, 0, 0, 0, 8};
+
+    put32(coding, baud);
+
+    int ret = libusb_control_transfer(maat.handle, 0x21, CDC_SET_LINE_CODING, 0,
+                                      maat.iface_comm < 0 ? 0 : maat.iface_comm, coding, sizeof(coding), IO_TIMEOUT_MS);
+
+    if(ret < 0) die("SET_LINE_CODING", ret);
+}
+
+/* Sends a command and returns its ACK code. */
+static uint8_t command(uint8_t cmd, const uint8_t *args, uint8_t nargs)
+{
+    uint8_t frame[64] = {cmd, (uint8_t)(nargs + 2)};
+    uint8_t reply[2];
+    int     ret;
+
+    if(nargs) memcpy(frame + 2, args, nargs);
+
+    if((ret = usb_cdc_write(&maat, frame, nargs + 2, IO_TIMEOUT_MS)) != 0) die("command write", ret);
+    if((ret = usb_cdc_read(&maat, &spill, reply, 2, 30000)) != 0) die("command reply", ret);
+
+    if(reply[0] != cmd)
+    {
+        fprintf(stderr, "reply echoes command %u, expected %u\n", reply[0], cmd);
+        usb_cdc_close(&maat);
+        exit(1);
+    }
+
+    return reply[1];
+}
+
+static uint8_t report(const char *name, uint8_t ack)
+{
+    printf("%s: %s\n", name, ack_name(ack));
+
+    return ack;
+}
+
+static void read_exact(uint8_t *out, int len, unsigned timeout_ms)
+{
+    int ret = usb_cdc_read(&maat, &spill, out, len, timeout_ms);
+
+    if(ret != 0) die("read", ret);
+}
+
+static void do_info(void)
+{
+    uint8_t idx = 0;
+    uint8_t info[32];
+
+    if(report("GET_INFO(0)", command(CMD_GET_INFO, &idx, 1)) != 0) return;
+
+    read_exact(info, sizeof(info), IO_TIMEOUT_MS);
+    sample_freq = get32(info + 4);
+    printf("  firmware %u.%u main=%u max_cmd=%u sample_freq=%u Hz\n", info[0], info[1], info[2], info[3], sample_freq);
+    printf("  hw_model=0x%02X.%u usb_speed=%u mcu_id=%u mcu_mhz=%u sram=%u KiB usb_buf=%u KiB\n", info[8], info[9],
+           info[10], info[11], info[12] | info[13] << 8, info[14] | info[15] << 8, info[16] | info[17] << 8);
+
+    idx = 1;
+
+    if(command(CMD_GET_INFO, &idx, 1) == 0)
+    {
+        read_exact(info, sizeof(info), IO_TIMEOUT_MS);
+        printf("  bandwidth: min %u bytes / %u us, max %u bytes / %u us\n", get32(info), get32(info + 4),
+               get32(info + 8), get32(info + 12));
+    }
+
+    for(idx = 7; idx <= 9; idx++)
+    {
+        uint8_t ack = command(CMD_GET_INFO, &idx, 1);
+
+        if(ack != 0)
+        {
+            printf("  drive info %u: %s\n", idx, ack_name(ack));
+
+            continue;
+        }
+
+        read_exact(info, sizeof(info), IO_TIMEOUT_MS);
+        printf("  drive info %u: flags=0x%02X (cyl %s, motor %s) cyl=%d\n", idx, info[0],
+               info[0] & 1 ? "known" : "unknown", info[0] & 2 ? "on" : "off", (int32_t)get32(info + 4));
+    }
+}
+
+static void do_params(void)
+{
+    uint8_t args[2] = {0, 16};
+    uint8_t data[16];
+
+    if(report("GET_PARAMS", command(CMD_GET_PARAMS, args, 2)) != 0) return;
+
+    read_exact(data, sizeof(data), IO_TIMEOUT_MS);
+
+    static const char *const names[] = {"select_delay us", "step_delay us", "seek_settle ms", "motor_delay ms",
+                                        "watchdog ms",     "pre_write us",  "post_write us",  "index_mask us"};
+
+    for(int i = 0; i < 8; i++) printf("  %-16s %u\n", names[i], data[i * 2] | data[i * 2 + 1] << 8);
+}
+
+static void do_set_param(int index, int value)
+{
+    uint8_t args[17] = {0, 16};
+    uint8_t ack      = command(CMD_GET_PARAMS, args, 2);
+
+    if(ack != 0 || index < 0 || index > 7)
+    {
+        report("GET_PARAMS", ack);
+
+        return;
+    }
+
+    read_exact(args + 1, 16, IO_TIMEOUT_MS);
+    args[0]             = 0;
+    args[1 + index * 2] = (uint8_t)value;
+    args[2 + index * 2] = (uint8_t)(value >> 8);
+    report("SET_PARAMS", command(CMD_SET_PARAMS, args, 17));
+}
+
+static void do_pins(void)
+{
+    static const uint8_t pins[] = {2, 4, 6, 8, 26, 28, 34, 22, 24};
+
+    for(size_t i = 0; i < sizeof(pins); i++)
+    {
+        uint8_t ack = command(CMD_GET_PIN, &pins[i], 1);
+        uint8_t level;
+
+        if(ack != 0)
+        {
+            printf("pin %2u: %s\n", pins[i], ack_name(ack));
+
+            continue;
+        }
+
+        read_exact(&level, 1, IO_TIMEOUT_MS);
+        printf("pin %2u: %s\n", pins[i], level ? "high" : "low");
+    }
+}
+
+/* Greaseweazle's SOURCE/SINK pseudo-random generator. */
+static uint32_t prng_next(uint32_t x) { return (x & 1) ? (x >> 1) ^ 0x80000062u : x >> 1; }
+
+static void do_bandwidth(uint32_t count)
+{
+    uint8_t  args[8];
+    uint32_t seed = 0x4D414154;
+    uint8_t *data = malloc(count);
+    double   begin;
+
+    put32(args, count);
+    put32(args + 4, seed);
+
+    if(report("SOURCE_BYTES", command(CMD_SOURCE_BYTES, args, 8)) == 0)
+    {
+        uint32_t x      = seed;
+        uint32_t errors = 0;
+
+        begin = now_seconds();
+        read_exact(data, (int)count, 30000);
+
+        double elapsed = now_seconds() - begin;
+
+        for(uint32_t i = 0; i < count; i++)
+        {
+            if(data[i] != (uint8_t)x) errors++;
+
+            x = prng_next(x);
+        }
+
+        printf("  device -> host: %u bytes in %.3f s = %.1f kB/s, %u wrong bytes\n", count, elapsed,
+               count / elapsed / 1000, errors);
+    }
+
+    if(report("SINK_BYTES", command(CMD_SINK_BYTES, args, 8)) == 0)
+    {
+        uint32_t x = seed;
+        uint8_t  status;
+        int      ret;
+
+        for(uint32_t i = 0; i < count; i++)
+        {
+            data[i] = (uint8_t)x;
+            x       = prng_next(x);
+        }
+
+        begin = now_seconds();
+
+        if((ret = usb_cdc_write(&maat, data, (int)count, 30000)) != 0) die("sink write", ret);
+
+        read_exact(&status, 1, 30000);
+
+        double elapsed = now_seconds() - begin;
+
+        printf("  host -> device: %u bytes in %.3f s = %.1f kB/s, device says %s\n", count, elapsed,
+               count / elapsed / 1000, ack_name(status));
+    }
+
+    free(data);
+}
+
+static uint32_t read_n28(void)
+{
+    uint8_t b[4];
+
+    read_exact(b, 4, IO_TIMEOUT_MS);
+
+    return (b[0] >> 1) | (uint32_t)(b[1] & 0xFE) << 6 | (uint32_t)(b[2] & 0xFE) << 13 | (uint32_t)(b[3] & 0xFE) << 20;
+}
+
+/* READ_FLUX: decodes the stream as it arrives. `save` receives one
+ * line per event: "F <ticks>" for a flux interval, "I <ticks since
+ * previous flux>" for an index pulse. */
+static void do_read(uint32_t revolutions, uint32_t ticks, FILE *save, FILE *raw)
+{
+    enum
+    {
+        HIST_BINS = 400
+    };
+
+    static uint32_t histogram[HIST_BINS];
+    uint8_t         args[10];
+    uint64_t        position = 0, last_index = 0;
+    uint32_t        pending = 0, flux_count = 0, index_count = 0, byte_count = 0;
+    uint32_t        shortest = UINT32_MAX, longest = 0;
+    double          begin = now_seconds();
+
+    memset(histogram, 0, sizeof(histogram));
+    put32(args, ticks);
+    args[4] = (uint8_t)(revolutions ? revolutions + 1 : 0);
+    args[5] = 0;
+
+    if(report("READ_FLUX", command(CMD_READ_FLUX, args, 6)) != 0) return;
+
+    for(;;)
+    {
+        uint8_t  byte, extra;
+        uint32_t interval;
+
+        read_exact(&byte, 1, IO_TIMEOUT_MS);
+        byte_count++;
+
+        if(raw) fputc(byte, raw);
+
+        if(byte == 0) break;
+
+        if(byte == 255)
+        {
+            uint8_t  op;
+            uint32_t value;
+
+            read_exact(&op, 1, IO_TIMEOUT_MS);
+            value = read_n28();
+            byte_count += 5;
+
+            if(op == 1)
+            {
+                uint64_t at = position + pending + value;
+
+                if(index_count)
+                    printf("  index %u: %.3f ms after the previous one\n", index_count,
+                           (at - last_index) * 1000.0 / sample_freq);
+
+                if(save) fprintf(save, "I %u\n", pending + value);
+
+                last_index = at;
+                index_count++;
+            }
+            else if(op == 2)
+                pending += value;
+            else
+                printf("  unknown stream opcode %u\n", op);
+
+            continue;
+        }
+
+        if(byte < 250)
+            interval = byte;
+        else
+        {
+            read_exact(&extra, 1, IO_TIMEOUT_MS);
+            byte_count++;
+            interval = 250 + (byte - 250) * 255 + extra - 1;
+        }
+
+        interval += pending;
+        pending = 0;
+        position += interval;
+        flux_count++;
+
+        if(interval < shortest) shortest = interval;
+        if(interval > longest) longest = interval;
+
+        histogram[interval < HIST_BINS ? interval : HIST_BINS - 1]++;
+
+        if(save) fprintf(save, "F %u\n", interval);
+    }
+
+    double elapsed = now_seconds() - begin;
+
+    printf("  %u flux transitions, %u index pulses, %u stream bytes in %.3f s (%.1f kB/s)\n", flux_count, index_count,
+           byte_count, elapsed, byte_count / elapsed / 1000);
+    printf("  stream covers %.3f ms; shortest interval %u ticks, longest %u ticks\n", position * 1000.0 / sample_freq,
+           flux_count ? shortest : 0, longest);
+
+    /* Histogram peaks: local maxima holding at least 1% of the samples. */
+    for(int i = 2; i < HIST_BINS - 2; i++)
+    {
+        uint32_t around = histogram[i - 2] + histogram[i - 1] + histogram[i] + histogram[i + 1] + histogram[i + 2];
+
+        if(histogram[i] >= histogram[i - 1] && histogram[i] > histogram[i + 1] && histogram[i] >= histogram[i - 2] &&
+           histogram[i] >= histogram[i + 2] && around * 100ull >= flux_count && flux_count)
+            printf("  peak at %3d ticks (%.3f us): %u within +-2 ticks\n", i, i * 1e6 / sample_freq, around);
+    }
+
+    report("GET_FLUX_STATUS", command(CMD_GET_FLUX_STATUS, NULL, 0));
+}
+
+static void usage(void)
+{
+    fputs("usage: maat_test <action> [args] ...\n"
+          "  info                  GET_INFO (firmware, bandwidth, drives)\n"
+          "  params                GET_PARAMS (delays)\n"
+          "  setparam <idx> <val>  change one delay (0 select .. 7 index_mask)\n"
+          "  pins                  GET_PIN for every pin, including refused ones\n"
+          "  setpin <pin> <0|1>    SET_PIN\n"
+          "  bus <0|1|2>           SET_BUS_TYPE (none, IBM PC, Shugart)\n"
+          "  select <unit>         SELECT\n"
+          "  deselect              DESELECT\n"
+          "  motor <unit> <0|1>    MOTOR\n"
+          "  seek <cyl>            SEEK\n"
+          "  head <0|1>            HEAD\n"
+          "  noclick               NOCLICK_STEP\n"
+          "  read <revs> [file]    READ_FLUX for whole revolutions; events to file\n"
+          "  readticks <n> [file]  READ_FLUX for n sample ticks\n"
+          "  readraw <revs> <file> READ_FLUX, saving the undecoded stream\n"
+          "  status                GET_FLUX_STATUS\n"
+          "  bw <bytes>            SOURCE_BYTES and SINK_BYTES throughput\n"
+          "  raw <cmd> [bytes...] ; send any command, print ACK and pending bytes\n"
+          "  clear                 BAUD_CLEAR_COMMS then BAUD_NORMAL\n"
+          "  reset                 RESET\n"
+          "  sleep <ms>            wait\n"
+          "  bootloader            SWITCH_FW_MODE: back to the SAM-BA boot ROM\n",
+          stderr);
+}
+
+int main(int argc, char **argv)
+{
+    libusb_context *ctx;
+    int             ret;
+
+    if(argc < 2)
+    {
+        usage();
+
+        return 2;
+    }
+
+    if(libusb_init(&ctx) != 0) return 1;
+
+    /* MAAT_USB_ID=vid:pid (hex) overrides the IDs, for bring-up. */
+    uint16_t    vid = USB_ID_MAAT_VID, pid = USB_ID_MAAT_PID;
+    const char *ids = getenv("MAAT_USB_ID");
+
+    if(ids && strchr(ids, ':'))
+    {
+        vid = (uint16_t)strtoul(ids, NULL, 16);
+        pid = (uint16_t)strtoul(strchr(ids, ':') + 1, NULL, 16);
+    }
+
+    if((ret = usb_cdc_open(ctx, vid, pid, &maat)) != 0)
+    {
+        fprintf(stderr, "cannot open Maat: %s\n", libusb_strerror(ret));
+
+        return 1;
+    }
+
+    if((ret = usb_cdc_claim(&maat)) != 0) die("claim", ret);
+
+#define NEED(n)                                                                                                        \
+    if(i + (n) >= argc)                                                                                                \
+    {                                                                                                                  \
+        usage();                                                                                                       \
+        break;                                                                                                         \
+    }
+#define ARG(n) ((uint32_t)strtoul(argv[i + (n)], NULL, 0))
+
+    for(int i = 1; i < argc; i++)
+    {
+        const char *action = argv[i];
+        uint8_t     args[8];
+
+        if(!strcmp(action, "info"))
+            do_info();
+        else if(!strcmp(action, "params"))
+            do_params();
+        else if(!strcmp(action, "pins"))
+            do_pins();
+        else if(!strcmp(action, "setparam"))
+        {
+            NEED(2);
+            do_set_param((int)ARG(1), (int)ARG(2));
+            i += 2;
+        }
+        else if(!strcmp(action, "setpin"))
+        {
+            NEED(2);
+            args[0] = (uint8_t)ARG(1);
+            args[1] = (uint8_t)ARG(2);
+            report("SET_PIN", command(CMD_SET_PIN, args, 2));
+            i += 2;
+        }
+        else if(!strcmp(action, "bus"))
+        {
+            NEED(1);
+            args[0] = (uint8_t)ARG(1);
+            report("SET_BUS_TYPE", command(CMD_SET_BUS_TYPE, args, 1));
+            i++;
+        }
+        else if(!strcmp(action, "select"))
+        {
+            NEED(1);
+            args[0] = (uint8_t)ARG(1);
+            report("SELECT", command(CMD_SELECT, args, 1));
+            i++;
+        }
+        else if(!strcmp(action, "deselect"))
+            report("DESELECT", command(CMD_DESELECT, NULL, 0));
+        else if(!strcmp(action, "motor"))
+        {
+            NEED(2);
+            args[0] = (uint8_t)ARG(1);
+            args[1] = (uint8_t)ARG(2);
+            report("MOTOR", command(CMD_MOTOR, args, 2));
+            i += 2;
+        }
+        else if(!strcmp(action, "seek"))
+        {
+            NEED(1);
+            args[0] = (uint8_t)strtol(argv[i + 1], NULL, 0);
+
+            double  begin = now_seconds();
+            uint8_t ack   = command(CMD_SEEK, args, 1);
+
+            printf("SEEK %s: %s (%.1f ms)\n", argv[i + 1], ack_name(ack), (now_seconds() - begin) * 1000);
+            i++;
+        }
+        else if(!strcmp(action, "head"))
+        {
+            NEED(1);
+            args[0] = (uint8_t)ARG(1);
+            report("HEAD", command(CMD_HEAD, args, 1));
+            i++;
+        }
+        else if(!strcmp(action, "noclick"))
+            report("NOCLICK_STEP", command(CMD_NOCLICK_STEP, NULL, 0));
+        else if(!strcmp(action, "read") || !strcmp(action, "readticks") || !strcmp(action, "readraw"))
+        {
+            NEED(1);
+
+            bool        by_ticks = action[4] == 't';
+            bool        raw      = action[4] == 'r';
+            uint32_t    amount   = ARG(1);
+            const char *path     = i + 2 < argc && strchr(argv[i + 2], '.') ? argv[i + 2] : NULL;
+            FILE       *file     = path ? fopen(path, raw ? "wb" : "w") : NULL;
+
+            do_read(by_ticks ? 0 : amount, by_ticks ? amount : 0, raw ? NULL : file, raw ? file : NULL);
+
+            if(file) fclose(file);
+
+            i += path ? 2 : 1;
+        }
+        else if(!strcmp(action, "status"))
+            report("GET_FLUX_STATUS", command(CMD_GET_FLUX_STATUS, NULL, 0));
+        else if(!strcmp(action, "bw"))
+        {
+            NEED(1);
+            do_bandwidth(ARG(1));
+            i++;
+        }
+        else if(!strcmp(action, "raw"))
+        {
+            uint8_t raw_args[60];
+            uint8_t nargs = 0;
+            uint8_t cmd;
+
+            NEED(1);
+            cmd = (uint8_t)ARG(1);
+            i++;
+
+            while(i + 1 < argc && strcmp(argv[i + 1], ";") != 0 && nargs < sizeof(raw_args))
+                raw_args[nargs++] = (uint8_t)ARG(1), i++;
+
+            if(i + 1 < argc) i++;
+
+            printf("command %u: %s, data:", cmd, ack_name(command(cmd, raw_args, nargs)));
+
+            for(;;)
+            {
+                uint8_t byte;
+
+                if(usb_cdc_read(&maat, &spill, &byte, 1, 200) != 0) break;
+
+                printf(" %02X", byte);
+            }
+
+            printf("\n");
+        }
+        else if(!strcmp(action, "clear"))
+        {
+            set_baud(10000);
+            set_baud(9600);
+            spill.count = 0;
+
+            /* Drop whatever the device had already queued. */
+            for(;;)
+            {
+                uint8_t scratch[64];
+                int     done = 0;
+
+                if(libusb_bulk_transfer(maat.handle, maat.ep_in, scratch, sizeof(scratch), &done, 100) != 0 || !done)
+                    break;
+            }
+
+            printf("clear comms: done\n");
+        }
+        else if(!strcmp(action, "reset"))
+            report("RESET", command(CMD_RESET, NULL, 0));
+        else if(!strcmp(action, "sleep"))
+        {
+            NEED(1);
+            usleep(ARG(1) * 1000);
+            i++;
+        }
+        else if(!strcmp(action, "bootloader"))
+        {
+            args[0] = 0; /* FW_MODE_BOOTLOADER */
+            report("SWITCH_FW_MODE(bootloader)", command(CMD_SWITCH_FW_MODE, args, 1));
+        }
+        else
+        {
+            usage();
+
+            break;
+        }
+    }
+
+    usb_cdc_close(&maat);
+    libusb_exit(ctx);
+
+    return 0;
+}

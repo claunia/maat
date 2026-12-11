@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Lets members of the "floppy" group talk to a board running Maat
+# (USB ID fefa:0001) and to the same
+# board in its SAM-BA boot ROM. Install in /etc/udev/rules.d/.
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="fefa", ATTR{idProduct}=="0001", GROUP="floppy", MODE="0660"
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="03eb", ATTR{idProduct}=="6124", GROUP="floppy", MODE="0660"
