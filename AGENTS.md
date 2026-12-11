@@ -47,17 +47,24 @@ a behaviour-level specification comes out of that work.
 - Boards from revision B onwards must work. READY (disk change) and the spare outputs to floppy pins 4/6 do not exist
   on revision B, so treat them as optional.
 
-## Repository Structure (planned)
+## Repository Structure
 
 | Path | Purpose |
 |---|---|
-| `docs/spec/` | Clean-room specification: the only source of truth for behaviour |
-| `cmake/` | Toolchain file for `arm-none-eabi`, helper modules |
-| `include/` | Register definitions, board pin map, shared headers |
-| `src/` | Firmware sources (startup, clocks, USB device, Greaseweazle protocol, drive control, flux capture) |
-| `ld/` | Linker scripts (SRAM-resident image) |
-| `tests/` | Host-side unit tests for code that doesn't need the hardware (encoders, protocol parsing, buffers) |
-| `tools/` | Host-side helpers (upload over SAM-BA, test utilities) |
+| `docs/spec/` | Clean-room specification: the only source of truth for behaviour. `open-questions.md` lists what the maintainer still has to decide, with the interim choice the code makes |
+| `cmake/` | Toolchain file for `arm-none-eabi` |
+| `ld/` | Linker script: image, stacks and flux buffer in SRAM |
+| `include/` | Register definitions (`reg_*.h`), board pin map, memory map, protocol definitions and the modules' headers |
+| `src/startup/` | Image header, reset entry, exception vectors, return to SAM-BA |
+| `src/clock/`, `src/aic/`, `src/pio/` | Clocks, interrupt controller, pin set-up |
+| `src/timer/` | Millisecond tick (and the liveness deadman), delays from a free-running timer |
+| `src/usb/` | USB device port, control transfers, CDC-ACM, bulk endpoints, descriptors |
+| `src/gw/` | Greaseweazle protocol: framing, command dispatcher, GET_INFO |
+| `src/floppy/` | Drive control: bus types, select, motor, head, seek |
+| `src/flux/` | Flux capture: the FIQ handler (`flux_fiq.S`) and the READ_FLUX loop. `flux_encode.c` is the reference model of the stream encoding for the host tests; the firmware doesn't link it |
+| `src/led/`, `src/main.c` | Status LEDs, start-up sequence and main loop |
+| `tests/` | Host-side unit tests for code that doesn't need the hardware (stream encoding, protocol framing, ring buffer, USB descriptors, bus mappings) |
+| `tools/` | Host-side tools: SAM-BA uploader, protocol test client, HFE fixture comparison, the build's header patcher, udev rule |
 
 ## Coding Style Guidelines
 
