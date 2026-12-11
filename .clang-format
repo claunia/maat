@@ -46,6 +46,7 @@ MacroBlockEnd: ''
 MaxEmptyLinesToKeep: 2
 NamespaceIndentation: All
 SpaceAfterTemplateKeyword: false
+SpaceBeforeParens: Never
 SpacesInAngles: false
 TabWidth: 4
 ...
