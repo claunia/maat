@@ -28,8 +28,8 @@ host software (Greaseweazle's `gw`, and Aaru) can open it as a serial port.
 
 ## 3.3 Identity
 
-- **VID/PID**: Ma'at MUST NOT use 03EB:6124 (Atmel SAM-BA) or 1209:4D69 (Greaseweazle's own). The IDs are an open
-  question (open-questions.md); until decided, use a pid.codes test PID only for development builds.
+- **VID/PID**: **0xFEFA:0x0001** (decided). Ma'at MUST NOT use 03EB:6124 (Atmel SAM-BA) or 1209:4D69 (Greaseweazle's
+  own).
 - **bcdDevice**: Ma'at's version as BCD (major.minor).
 - **Manufacturer string**: "Aaru" (or as decided).
 - **Product string**: MUST contain **"gw-compat"** (case-insensitive), e.g. `"Ma'at (gw-compat)"`. Greaseweazle host

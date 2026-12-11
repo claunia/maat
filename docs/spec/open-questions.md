@@ -4,8 +4,7 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
 
 1. **USB VID/PID.** Not 03EB:6124 and not 1209:4D69. Options: request a PID from pid.codes (1209:xxxx, free for open
    source hardware/firmware), or use the Aaru project's own IDs if it has any.
-   **Decided (vendor ID):** 0xFEFA. The product ID is not decided.
-   *Interim:* product ID 0x0001.
+   **Decided:** 0xFEFA:0x0001 (vendor and product ID are definitive).
 2. **Greaseweazle `hw_model` / `hw_submodel`.** A value not used by Greaseweazle (1, 4, 7, 8 are taken), ideally agreed
    with the Greaseweazle author so `gw info` can name the board.
    *Interim:* 0xFE / 0x00.
