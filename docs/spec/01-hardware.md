@@ -6,11 +6,11 @@
   0x00200000–0x0020FFFF, full-speed USB device controller (UDP), PIO controller A (PA0–PA31).
 - Crystal: **18.432 MHz** on all board revisions.
 - Supervisor: MCP130T on NRST, plus a RESET push button on the board.
-- JTAG header present (not used by Maat).
+- JTAG header present (not used by Ma'at).
 
 ## 1.2 Clocks
 
-Maat MUST use these clocks. Hosts calculate disk timing from the sample frequency, and the reference measurements in
+Ma'at MUST use these clocks. Hosts calculate disk timing from the sample frequency, and the reference measurements in
 this specification assume these values.
 
 | Clock | Derivation | Frequency |
@@ -31,7 +31,7 @@ From the Rev D3 schematic. Every floppy-side signal goes through a non-inverting
 
 ### Outputs to the drive (through output buffers IC1A/IC2A/IC2B)
 
-| Pin | Net | Floppy pin | Function | Maat |
+| Pin | Net | Floppy pin | Function | Ma'at |
 |---|---|---|---|---|
 | PA0 (periph. B: TIOA0) | /WDATE | 22 | write data | **MUST NOT drive**: input with pull-up |
 | PA31 | /WGATE | 24 | write gate | **MUST NOT drive**: input with pull-up |
@@ -64,7 +64,7 @@ From the Rev D3 schematic. Every floppy-side signal goes through a non-inverting
 | PA21 | ENABLE_IN | input buffer enable: **low = enabled**; 4.7 kΩ pull-up |
 | PA17 | LED2 | yellow LED (LED1), **low = on** |
 | PA18 | LED3 | green LED (LED2), **low = on** |
-| PA13 | TRK00BY | drives transistor T1 towards cable pin 33. Not needed by Maat: keep it inactive (low) |
+| PA13 | TRK00BY | drives transistor T1 towards cable pin 33. Not needed by Ma'at: keep it inactive (low) |
 | PA16 | DP_PUP | USB D+ pull-up switch through PNP transistor T2: **low = pull-up connected (attached), high = detached** |
 | PA24 | USB_D | VBUS sense (through a divider): high = USB power present |
 | PA8, PA1–PA6, PA22 | — | not connected |
@@ -75,13 +75,13 @@ The red power LED is wired to the 3.3 V rail and isn't controllable.
 
 - **JP1, JP2**: route motor and select for drive 1 between PC (twisted-cable) and Shugart-style wiring. Firmware can't
   read them.
-- **E_/WGATE** (Rev D and later): in series with the write-gate path. **Open = write gate physically disabled.** Maat's
+- **E_/WGATE** (Rev D and later): in series with the write-gate path. **Open = write gate physically disabled.** Ma'at's
   documentation SHOULD recommend leaving it open.
 - Power-source jumper (Rev C and later): regulated 5 V vs the drive's 5 V. Not visible to firmware.
 
 ## 1.4 Board revisions
 
-| Rev | Date | Difference relevant to Maat |
+| Rev | Date | Difference relevant to Ma'at |
 |---|---|---|
 | B | 2011-01 | PA14, PA15 and PA25 (READY) **not connected**. 5 V-only power jack |
 | C | 2011-05 | adds PA14→pin 6, PA15→pin 4, READY→PA25; 7–9 V jack and 5 V regulator |
@@ -91,13 +91,13 @@ The red power LED is wired to the 3.3 V rail and isn't controllable.
 
 - The revision **can't be detected** by firmware: no pin is strapped per revision, and an unconnected PA25 with its
   pull-up enabled reads like an idle READY.
-- Maat MUST work on every revision. Features that need READY or pins 4/6 are optional: the protocol reports them as
+- Ma'at MUST work on every revision. Features that need READY or pins 4/6 are optional: the protocol reports them as
   unsupported only when the host asks, and the host can't rely on them.
 
 ## 1.5 Electrical start-up state
 
-Until Maat has configured the PIO:
+Until Ma'at has configured the PIO:
 - ENABLE_OUT and ENABLE_IN are pulled high (buffers disabled), so the cable floats.
 
-Maat MUST configure every output listed above to its **deasserted** level (high) **before** enabling the output buffers
+Ma'at MUST configure every output listed above to its **deasserted** level (high) **before** enabling the output buffers
 (ENABLE_OUT low). It MUST never configure PA0 or PA31 as outputs.

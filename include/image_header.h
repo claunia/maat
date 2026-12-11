@@ -7,7 +7,7 @@
 /* The 0x40-byte image header, docs/spec/02-boot-and-memory.md, 2.6. All
  * fields are little-endian; the AT91SAM7S256 is natively little-endian so
  * no byte-swapping is needed on-target. tools/patch_header.py writes the
- * image_size and crc32 fields after the build; Maat itself only reads
+ * image_size and crc32 fields after the build; Ma'at itself only reads
  * fw_major/fw_minor and serial. */
 
 typedef struct __attribute__((packed))

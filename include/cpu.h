@@ -4,7 +4,7 @@
 
 #include <stdint.h>
 
-/* ARM7TDMI interrupt masking. Maat's C code runs in ARM state in a
+/* ARM7TDMI interrupt masking. Ma'at's C code runs in ARM state in a
  * privileged mode, so the CPSR can be written directly. */
 
 #define CPU_CPSR_IRQ_MASK 0x80u

@@ -4,7 +4,7 @@ project(maat C ASM)
 
 if(NOT CMAKE_CROSSCOMPILING)
     message(FATAL_ERROR
-        "Maat must be cross-compiled for arm-none-eabi:\n"
+        "Ma'at must be cross-compiled for arm-none-eabi:\n"
         "  cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake")
 endif()
 

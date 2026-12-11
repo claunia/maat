@@ -1,8 +1,8 @@
-# AGENTS.md - AI Coding Agent Guidelines for Maat
+# AGENTS.md - AI Coding Agent Guidelines for Ma'at
 
 ## Project Overview
 
-**Maat** is an open, **read-only** replacement firmware for KryoFlux "Rosalie" floppy controller boards, written for the
+**Ma'at** is an open, **read-only** replacement firmware for KryoFlux "Rosalie" floppy controller boards, written for the
 [Aaru Data Preservation Suite](https://github.com/aaru-dps/Aaru). It turns the board into a flux reader that Aaru (and
 other Greaseweazle-protocol hosts) can drive without the proprietary firmware and software.
 
@@ -18,15 +18,15 @@ other Greaseweazle-protocol hosts) can drive without the proprietary firmware an
 
 ## Clean-room rules (mandatory)
 
-Maat must be a clean-room implementation. The official KryoFlux firmware was reverse engineered **separately**, and only
+Ma'at must be a clean-room implementation. The official KryoFlux firmware was reverse engineered **separately**, and only
 a behaviour-level specification comes out of that work.
 
-- **Write code only from:** the Maat specification (`docs/spec/`), the AT91SAM7S datasheet and Atmel application notes,
+- **Write code only from:** the Ma'at specification (`docs/spec/`), the AT91SAM7S datasheet and Atmel application notes,
   the published board schematics (for pin assignments), the Greaseweazle protocol documentation, and general knowledge.
 - **Never read, open, disassemble or decompile:** the official firmware (`firmware_kf_usb_rosalie.bin` or any other
   version), the reverse-engineering workspace (Ghidra projects, decompiled listings, disassembly), or DTC/kdtc binaries.
   Do not ask another agent to summarise them for you either.
-- **An agent that has seen the decompiled firmware must not write or edit Maat source code.** Such an agent may only
+- **An agent that has seen the decompiled firmware must not write or edit Ma'at source code.** Such an agent may only
   write or correct `docs/spec/`, describing *behaviour, protocol and hardware*: never code structure, function layout,
   variable names or algorithms copied from the original.
 - If the specification is ambiguous, raise a question for the maintainer. Don't fill the gap from the original
@@ -37,7 +37,7 @@ a behaviour-level specification comes out of that work.
 
 - **Read-only, always.** Never drive the write lines: **PA0 (/WDATE, TIOA0)** and **PA31 (/WGATE)** stay inputs with
   pull-ups, and no write command exists. Write requests in the protocol return an error.
-- **RAM-only.** Maat is uploaded into SRAM through the SAM-BA boot ROM on every session. **Never write the internal
+- **RAM-only.** Ma'at is uploaded into SRAM through the SAM-BA boot ROM on every session. **Never write the internal
   flash, and never set GPNVM bits**: the board must always boot the ROM, so other software keeps working.
 - **USB identity:** never enumerate as 03EB:6124 (Atmel's SAM-BA IDs, which the official firmware also uses). Use the
   IDs the maintainer chooses. The AT91SAM7S256 has no unique ID: the serial number comes from the image header, where
@@ -114,7 +114,7 @@ cmake --build build-tools
 
 - `build-tools/maat_upload [-s serial] build/maat.bin` uploads the image through the SAM-BA boot ROM and starts it.
   The board must be in SAM-BA: press RESET if it runs the official firmware.
-- `build-tools/maat_test <action>...` speaks the Greaseweazle protocol to a running Maat (`info`, `seek`, `read`,
+- `build-tools/maat_test <action>...` speaks the Greaseweazle protocol to a running Ma'at (`info`, `seek`, `read`,
   `bw`, ..., and `bootloader` to return to SAM-BA). Run it without arguments for the list.
 - `build-tools/maat_hfecmp <image.hfe> <cyl>:<head>:<events>...` compares flux captured with
   `maat_test read <revs> <events>` against the HFE image the Gotek was serving, interval by interval. It is the
@@ -141,4 +141,4 @@ cmake --build build-tools
 - Reverse-engineering findings are recorded outside this repository and turned into `docs/spec/` by an agent that is
   not allowed to write code here (see Clean-room rules).
 - Aaru's design plan for KryoFlux support (`kryoflux-6.1-plan.md` in the Aaru repository) describes how Aaru will
-  detect boards, upload Maat and drive it.
+  detect boards, upload Ma'at and drive it.

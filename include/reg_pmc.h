@@ -63,7 +63,7 @@ typedef struct
 #define PMC_MCKR_PRES_CLK_2 (1u << 2)
 #define PMC_MCKR_PRES_CLK_4 (2u << 2)
 
-/* Peripheral IDs used by Maat (AT91SAM7S256 peripheral identifiers table). */
+/* Peripheral IDs used by Ma'at (AT91SAM7S256 peripheral identifiers table). */
 #define PID_PIOA 2u
 #define PID_UDP 11u
 #define PID_TC0 12u

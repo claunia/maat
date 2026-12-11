@@ -23,7 +23,7 @@
 /*
  * Boot sequence, numbered to match docs/spec/02-boot-and-memory.md, 2.3,
  * except for vectors_install() (step 0): that is an implementation
- * detail of how Maat installs its own exception vectors after being
+ * detail of how Ma'at installs its own exception vectors after being
  * loaded mid-stream by SAM-BA (src/startup/startup.S), not something the
  * behavioural spec needs to mention, but it must happen before IRQ/FIQ
  * are ever unmasked, same as everything else here.

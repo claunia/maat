@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Host-side unit tests for hardware-independent Maat logic. Built with the
+# Host-side unit tests for hardware-independent Ma'at logic. Built with the
 # native compiler, never cross-compiled -- see AGENTS.md's two-command
 # build. Usage:
 #   cmake -S tests -B build-tests -G Ninja

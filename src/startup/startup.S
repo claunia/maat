@@ -3,7 +3,7 @@
 /*
  * Image header, reset entry and the low exception vector table.
  *
- * Maat is not reached through the ARM7TDMI's own reset exception: SAM-BA's
+ * Ma'at is not reached through the ARM7TDMI's own reset exception: SAM-BA's
  * `G` command performs a plain jump to 0x00202000 in ARM state. The first
  * word there (this file's .header section) is therefore an ordinary
  * branch instruction, not something any exception mechanism interprets.
@@ -11,11 +11,11 @@
  * ARM7TDMI always takes IRQ at physical address 0x18 and FIQ at 0x1C,
  * regardless of where the running program lives, and those addresses
  * belong to SAM-BA's own (unknown, not to be relied upon) vector table
- * until Maat changes that. So before IRQ/FIQ are ever unmasked, _reset
+ * until Ma'at changes that. So before IRQ/FIQ are ever unmasked, _reset
  * remaps SRAM to the base of the address space (MC_RCR) and installs its
  * own small vector table at the now-aliased 0x0 -- which is safe because
  * by the time this happens SAM-BA has already finished running and will
- * never resume (docs/spec/02-boot-and-memory.md: Maat "MAY reuse [SAM-BA's
+ * never resume (docs/spec/02-boot-and-memory.md: Ma'at "MAY reuse [SAM-BA's
  * working area] once it has taken control, since it never returns to
  * SAM-BA except through a reset").
  */

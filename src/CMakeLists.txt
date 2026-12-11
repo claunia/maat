@@ -59,7 +59,7 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_custom_command(TARGET maat POST_BUILD
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/patch_header.py ${MAAT_BIN}
-        COMMENT "Patching image size and CRC-32 into the Maat header")
+        COMMENT "Patching image size and CRC-32 into the Ma'at header")
 else()
     add_custom_command(TARGET maat POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E echo

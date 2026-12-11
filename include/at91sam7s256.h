@@ -2,7 +2,7 @@
 #ifndef MAAT_AT91SAM7S256_H
 #define MAAT_AT91SAM7S256_H
 
-/* Aggregate header: pulls in every peripheral register definition Maat
+/* Aggregate header: pulls in every peripheral register definition Ma'at
  * uses. Include this instead of the individual reg_*.h files from driver
  * code, so new peripherals only need to be added in one place. */
 

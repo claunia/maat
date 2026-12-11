@@ -32,7 +32,7 @@ select between PC and Shugart wiring; their exact effect must be confirmed on ha
   unit just waits `select_delay`.
 - **DESELECT**: deassert all selects. Motors are not changed.
 - **MOTOR n, on/off**: switch unit n's motor (on the IBM PC bus) or the shared motor (Shugart). On turning on, wait
-  `motor_delay` before acknowledging. Maat doesn't check rotation; the host checks for index pulses.
+  `motor_delay` before acknowledging. Ma'at doesn't check rotation; the host checks for index pulses.
 - **HEAD h**: h = 0 → /SIDE1 deasserted (high); h = 1 → asserted (low). Then wait the side-change settle time (6.3).
 - **SEEK c**: see 6.4.
 - **NOCLICK_STEP**: if the cylinder is unknown, recalibrate first (6.4). At cylinder 0, set DIR outward and send one step
@@ -73,8 +73,8 @@ pipelined, so a long seek only has to stay responsive to the `BAUD_CLEAR_COMMS` 
 
 ## 6.4 Seek
 
-- The cylinder argument is signed (int8 or int16). Valid range: **0 … 255**. Gotek images can have 255 tracks, and Maat
-  MUST NOT impose a lower limit. Negative values → `ACK_BAD_CYLINDER` (Maat doesn't support stepping past track 0 for
+- The cylinder argument is signed (int8 or int16). Valid range: **0 … 255**. Gotek images can have 255 tracks, and Ma'at
+  MUST NOT impose a lower limit. Negative values → `ACK_BAD_CYLINDER` (Ma'at doesn't support stepping past track 0 for
   flippy modifications).
 - **Recalibration** (needed when the cylinder is unknown: after power-up, RESET, a deselect/select of another unit, or
   a failed seek): step outward one step at a time until /TRK00 is asserted, checking /TRK00 **before** each step, up to
@@ -88,7 +88,7 @@ pipelined, so a long seek only has to stay responsive to the `BAUD_CLEAR_COMMS` 
 
 ## 6.5 Watchdog
 
-If no command arrives for `watchdog` ms (0 = disabled), Maat turns every motor off and deselects all drives, so a
+If no command arrives for `watchdog` ms (0 = disabled), Ma'at turns every motor off and deselects all drives, so a
 crashed host doesn't leave a drive spinning. The next command works normally; the host must turn the motor on again.
 
 ## 6.6 LEDs

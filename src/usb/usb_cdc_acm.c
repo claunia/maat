@@ -25,7 +25,7 @@ void usb_cdc_acm_handle_request(uint8_t request, uint16_t value, const uint8_t *
 
         memcpy(&line_coding, data, sizeof(line_coding));
 
-        /* The baud field doubles as Maat's control channel
+        /* The baud field doubles as Ma'at's control channel
          * (docs/spec/03-usb.md, 3.2): 10000 aborts whatever command is
          * in progress and returns the protocol to idle, at any time,
          * including mid flux-stream. 9600 is normal operation. Any

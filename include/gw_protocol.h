@@ -4,7 +4,7 @@
 
 #include <stdint.h>
 
-/* The Greaseweazle protocol, as implemented by Maat. Field layouts and
+/* The Greaseweazle protocol, as implemented by Ma'at. Field layouts and
  * values are normative per docs/spec/04-protocol.md, 05-flux-capture.md
  * and 06-drive-control.md -- this header is written directly from those
  * documents, not from any other firmware (AGENTS.md clean-room rules). */
@@ -49,15 +49,15 @@ enum gw_ack
     GW_ACK_NO_INDEX       = 2,
     GW_ACK_NO_TRK0        = 3,
     GW_ACK_FLUX_OVERFLOW  = 4,
-    GW_ACK_FLUX_UNDERFLOW = 5, /* write only, never used by Maat */
+    GW_ACK_FLUX_UNDERFLOW = 5, /* write only, never used by Ma'at */
     GW_ACK_WRPROT         = 6,
     GW_ACK_NO_UNIT        = 7,
     GW_ACK_NO_BUS         = 8,
     GW_ACK_BAD_UNIT       = 9,
     GW_ACK_BAD_PIN        = 10,
     GW_ACK_BAD_CYLINDER   = 11,
-    GW_ACK_OUT_OF_SRAM    = 12, /* never used by Maat */
-    GW_ACK_OUT_OF_FLASH   = 13, /* never used by Maat */
+    GW_ACK_OUT_OF_SRAM    = 12, /* never used by Ma'at */
+    GW_ACK_OUT_OF_FLASH   = 13, /* never used by Ma'at */
 };
 
 /* ---- GET_INFO (04-protocol.md, 4.3-4.4) ---- */
@@ -110,7 +110,7 @@ typedef struct __attribute__((packed))
 
 #define GW_DRIVE_FLAG_CYL_KNOWN (1u << 0)
 #define GW_DRIVE_FLAG_MOTOR_ON (1u << 1)
-#define GW_DRIVE_FLAG_FLIPPY (1u << 2) /* always 0: Maat can't detect flippy mods */
+#define GW_DRIVE_FLAG_FLIPPY (1u << 2) /* always 0: Ma'at can't detect flippy mods */
 
 #define GW_HW_MODEL_UNKNOWN 0xFEu
 #define GW_HW_SUBMODEL_UNKNOWN 0x00u

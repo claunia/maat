@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 /*
- * Linker script for Maat: a single flat image loaded and executed from
+ * Linker script for Ma'at: a single flat image loaded and executed from
  * AT91SAM7S256 SRAM at 0x00202000 (docs/spec/02-boot-and-memory.md).
  *
  * SAM-BA uploads the raw .bin directly to its run address, so there is no
@@ -13,7 +13,7 @@
  * The 64 KiB of SRAM is used like this:
  *
  *   0x00200000  exception vectors (64 bytes, written by vectors_install())
- *   0x00200040  stacks: the 8 KiB SAM-BA used while it ran, free once Maat
+ *   0x00200040  stacks: the 8 KiB SAM-BA used while it ran, free once Ma'at
  *               has control (02-boot-and-memory.md, 2.2)
  *   0x00202000  image: header, code, data, bss (24 KiB)
  *   0x00208000  flux buffer (32 KiB)

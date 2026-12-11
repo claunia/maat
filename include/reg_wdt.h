@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 /* AT91SAM7S256 Watchdog Timer. WDT_MR is write-once: whatever reset left
- * it as, it can only be programmed by Maat a single time at start-up
+ * it as, it can only be programmed by Ma'at a single time at start-up
  * (docs/spec/02-boot-and-memory.md, 2.1: "disable the watchdog, it may be
  * running from reset"). */
 

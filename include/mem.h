@@ -8,7 +8,7 @@
  * Freestanding replacements for <string.h>'s memcpy/memset/memmove.
  * AGENTS.md: "no vendor libraries or RTOS; only freestanding C and the
  * toolchain's libgcc" -- a full C library (newlib) is exactly the kind
- * of vendor dependency that rules out, so Maat provides its own instead
+ * of vendor dependency that rules out, so Ma'at provides its own instead
  * of requiring arm-none-eabi-newlib to be installed. The compiler can
  * still emit calls to these names itself (struct assignment, array
  * initialisation) even under -ffreestanding, so they must exist with

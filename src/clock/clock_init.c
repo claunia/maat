@@ -25,7 +25,7 @@ void clock_init(void)
      * left it (disabled). */
     WDT->WDT_MR = WDT_MR_WDDIS;
 
-    /* 2. Flash wait states for MCK = 48 MHz. Maat runs from SRAM and
+    /* 2. Flash wait states for MCK = 48 MHz. Ma'at runs from SRAM and
      * never programs the flash; this only keeps reads of it valid. */
     MC_FMR = MC_FMR_FWS(1) | MC_FMR_FMCN(72);
 

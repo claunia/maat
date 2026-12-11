@@ -10,7 +10,7 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
    with the Greaseweazle author so `gw info` can name the board.
    *Interim:* 0xFE / 0x00.
 3. **USB strings.** Manufacturer ("Aaru"?) and exact product string (it must contain "gw-compat").
-   *Interim:* "Aaru" / "Maat (gw-compat)".
+   *Interim:* "Aaru" / "Ma'at (gw-compat)".
 4. **Version numbering.** Must be ≥ 0.31 to satisfy Greaseweazle hosts.
    *Interim:* 1.0.
 5. **JP1/JP2.** Confirm on hardware how the jumpers reroute drive 1's motor/select, and adjust the bus mappings in
@@ -25,6 +25,6 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
     *Interim:* the position is kept per unit; it becomes unknown on RESET, on a bus type change and on an aborted seek.
 10. **NOCLICK_STEP away from cylinder 0.** Not specified.
     *Interim:* seek to cylinder 0 first, then send the outward step.
-11. **Capture arrangement.** 05-flux-capture.md (5.1) suggests resetting the counter on every edge. Maat lets the
+11. **Capture arrangement.** 05-flux-capture.md (5.1) suggests resetting the counter on every edge. Ma'at lets the
     counter run free and subtracts consecutive captures, so a late interrupt merges intervals without losing time. It
     needs register B loaded on the rising edge of each pulse. Say so in 5.1 if this is to be the reference.

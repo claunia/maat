@@ -2,8 +2,8 @@
 #ifndef MAAT_TOOLS_USB_UTIL_H
 #define MAAT_TOOLS_USB_UTIL_H
 
-/* Small libusb helpers shared by the Maat host tools. Both SAM-BA and
- * Maat are CDC-ACM devices: one communications interface and one data
+/* Small libusb helpers shared by the Ma'at host tools. Both SAM-BA and
+ * Ma'at are CDC-ACM devices: one communications interface and one data
  * interface with a bulk OUT and a bulk IN endpoint. The tools talk to
  * the bulk endpoints directly, so they need no serial-port node. */
 

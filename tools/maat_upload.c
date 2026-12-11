@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-/* Uploads a Maat image into the SRAM of a KryoFlux board through the
+/* Uploads a Ma'at image into the SRAM of a KryoFlux board through the
  * SAM-BA boot ROM and starts it (docs/spec/07-host-upload.md).
  *
  * It only ever writes SRAM from 0x00202000 upwards: there is no code
@@ -102,7 +102,7 @@ static bool wait_for_device(libusb_context *ctx, uint16_t vid, uint16_t pid, uns
     {
         if(usb_present(ctx, vid, pid))
         {
-            printf("Maat enumerated after about %u ms\n", waited);
+            printf("Ma'at enumerated after about %u ms\n", waited);
 
             return true;
         }
@@ -154,7 +154,7 @@ int main(int argc, char **argv)
 
     if(full || size < HEADER_SIZE || memcmp(image + 4, "MAAT", 4) != 0)
     {
-        fprintf(stderr, "%s is not a Maat image that fits in SRAM\n", argv[optind]);
+        fprintf(stderr, "%s is not a Ma'at image that fits in SRAM\n", argv[optind]);
 
         return 1;
     }
@@ -281,7 +281,7 @@ int main(int argc, char **argv)
 
     if(!wait_for_device(ctx, USB_ID_MAAT_VID, USB_ID_MAAT_PID, 3000))
     {
-        fprintf(stderr, "Maat did not enumerate within 3 s\n");
+        fprintf(stderr, "Ma'at did not enumerate within 3 s\n");
 
         return 1;
     }

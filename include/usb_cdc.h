@@ -10,7 +10,7 @@
  * the one header in include/ that is also exercised by host-side tests
  * (tests/test_usb_descriptors.c). */
 
-/* ---- Standard requests Maat must handle (03-usb.md, 3.2) ---- */
+/* ---- Standard requests Ma'at must handle (03-usb.md, 3.2) ---- */
 
 #define USB_REQ_GET_STATUS 0x00u
 #define USB_REQ_CLEAR_FEATURE 0x01u

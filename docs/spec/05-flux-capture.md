@@ -4,10 +4,10 @@
 
 - A **flux transition** is a falling edge of `/RDATA` (PA26) as seen by the MCU: the drive's read-data pulse is
   active-low, and the input buffer doesn't invert.
-- Maat measures the time between consecutive flux transitions in **sample ticks** (24 027 428.57 Hz, 01-hardware.md),
+- Ma'at measures the time between consecutive flux transitions in **sample ticks** (24 027 428.57 Hz, 01-hardware.md),
   with **no lost or merged edges** at any data rate up to 1 Mbit/s MFM (shortest nominal interval 1 µs = 24 ticks,
   with drive jitter down to about 0.7 µs = 17 ticks).
-- An **index pulse** is a falling edge of `/INDEX` (PA30). Maat measures **when** it happened, in ticks, relative to the
+- An **index pulse** is a falling edge of `/INDEX` (PA30). Ma'at measures **when** it happened, in ticks, relative to the
   flux transitions around it.
 - Measurement precision: one tick. The edge-to-capture latency must be constant: it may not depend on interrupt load.
 
@@ -16,7 +16,7 @@
 PA26's peripheral-B function is TIOA2, an input of timer/counter channel 2. In TC capture mode, an external trigger on
 a TIOA edge can reset the counter, and a register can be loaded on a TIOA edge. Together these give the interval
 since the previous edge directly, captured by hardware with no software latency. The counter-overflow status bit tells
-when an interval exceeded the counter range (65 536 ticks = 2.73 ms), which must be accumulated. Maat SHOULD use such a
+when an interval exceeded the counter range (65 536 ticks = 2.73 ms), which must be accumulated. Ma'at SHOULD use such a
 hardware capture path. Pure software edge timing won't meet the precision requirement.
 
 The capture interrupt SHOULD be the **FIQ**: the AIC can route any source to FIQ ("fast forcing"), and the FIQ's
@@ -56,7 +56,7 @@ and restarts at every index pulse.
 
 ## 5.3 Stream encoding
 
-The encoding is defined by Greaseweazle's host decoder (`usb.py`, `_decode_flux`). Maat's output MUST decode correctly
+The encoding is defined by Greaseweazle's host decoder (`usb.py`, `_decode_flux`). Ma'at's output MUST decode correctly
 with it.
 
 **Flux intervals** (v = ticks since the previous transition, or since the start of the read for the first one; v ≥ 1):
@@ -81,20 +81,20 @@ Rules:
   (the SPACE form if ≥ 1525), never split into separate transitions.
 - An index pulse during a long gap: the SPACE ticks before it still count towards the cursor. Emit the cursor
   advance needed (as `FLUXOP_SPACE`) so `t` stays within N28 range, then the INDEX opcode.
-- **Hard-sectored disks** produce one index pulse per sector hole plus the index hole. Maat reports **every** pulse.
+- **Hard-sectored disks** produce one index pulse per sector hole plus the index hole. Ma'at reports **every** pulse.
   `max_index` counts all of them (the host accounts for the holes).
 - `index_mask` (SET_PARAMS delays, µs): after an index pulse, further index edges within this time are ignored
-  (debounce). Default 0 = report everything. Maat MUST NOT mask by default, or hard-sector holes would be lost.
+  (debounce). Default 0 = report everything. Ma'at MUST NOT mask by default, or hard-sector holes would be lost.
 
 ## 5.4 Buffering and overflow
 
 - Captured data goes into a RAM buffer that bulk IN drains. The buffer SHOULD be as large as SRAM allows (target
   ≥ 32 KiB); its size in KiB is reported in GET_INFO `usb_buf_kb`.
-- **Overflow**: if capture needs space that hasn't been sent yet, Maat MUST stop capturing, MUST NOT send any data that
+- **Overflow**: if capture needs space that hasn't been sent yet, Ma'at MUST stop capturing, MUST NOT send any data that
   might have been overwritten, sends EOS, and reports `ACK_FLUX_OVERFLOW`. Data sent before that point stays valid.
 - **Capture overrun**: if a flux transition arrives before the previous one has been taken from the capture hardware,
   the two can only be reported as one interval of their summed length. That is a merged edge, which 5.1 forbids, so the
-  read has failed: Maat MUST stop capturing, sends what it has captured so far, sends EOS, and reports
+  read has failed: Ma'at MUST stop capturing, sends what it has captured so far, sends EOS, and reports
   `ACK_FLUX_OVERFLOW`. The number of overruns in the last read is returned as a little-endian u32 in bytes 16–19 of
   GET_INFO index 1 (bytes Greaseweazle leaves unused): non-zero means an overrun, zero with `ACK_FLUX_OVERFLOW` means
   the buffer filled up.

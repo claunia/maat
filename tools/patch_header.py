@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """
-Patches the image_size and crc32 fields of a Maat image's header
+Patches the image_size and crc32 fields of a Ma'at image's header
 (docs/spec/02-boot-and-memory.md, 2.6) after the build. Run as a CMake
 POST_BUILD step; see /CMakeLists.txt.
 
@@ -31,7 +31,7 @@ def main():
         image = bytearray(f.read())
 
     if len(image) < HEADER_SIZE:
-        print(f"warning: {path} is smaller than the Maat header (0x40 bytes), not patching", file=sys.stderr)
+        print(f"warning: {path} is smaller than the Ma'at header (0x40 bytes), not patching", file=sys.stderr)
         return 0
 
     if image[0x04:0x08] != MAGIC:

@@ -7,7 +7,7 @@
 
 static void spurious_handler(void)
 {
-    /* Nothing Maat can usefully do about a spurious interrupt beyond not
+    /* Nothing Ma'at can usefully do about a spurious interrupt beyond not
      * treating it as a real one; returning leaves AIC_EOICR to the IRQ
      * wrapper in startup.S as normal. */
 }

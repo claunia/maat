@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Host-side tools for Maat, built with the native compiler. They need
+# Host-side tools for Ma'at, built with the native compiler. They need
 # libusb-1.0. Usage:
 #   cmake -S tools -B build-tools -G Ninja
 #   cmake --build build-tools

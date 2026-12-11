@@ -1,10 +1,10 @@
-# Maat specification
+# Ma'at specification
 
-This directory is the **only** source of truth for Maat's behaviour. Maat is implemented from these documents, the
+This directory is the **only** source of truth for Ma'at's behaviour. Ma'at is implemented from these documents, the
 AT91SAM7S datasheet and Atmel application notes, the published KryoFlux board schematics, and the public-domain
 Greaseweazle protocol sources. See `AGENTS.md` for the clean-room rules.
 
-The documents describe **what Maat must do**: behaviour, protocol and hardware. They don't describe how any other
+The documents describe **what Ma'at must do**: behaviour, protocol and hardware. They don't describe how any other
 firmware does it, and they must not be read as a description of one. Where a value was measured on real hardware
 (timings, transfer rates, re-enumeration time), it is given as a requirement or a reference figure, with its origin.
 
@@ -13,12 +13,12 @@ firmware does it, and they must not be read as a description of one. Where a val
 | File | Contents |
 |---|---|
 | [01-hardware.md](01-hardware.md) | MCU, clocks, pin map, signal polarities, board revisions, safety jumpers |
-| [02-boot-and-memory.md](02-boot-and-memory.md) | How Maat gets onto the board (SAM-BA), memory map, start-up, returning to the bootloader |
+| [02-boot-and-memory.md](02-boot-and-memory.md) | How Ma'at gets onto the board (SAM-BA), memory map, start-up, returning to the bootloader |
 | [03-usb.md](03-usb.md) | USB device identity, descriptors, connect/disconnect, CDC-ACM transport |
-| [04-protocol.md](04-protocol.md) | Greaseweazle command set as implemented by Maat, including what is refused |
+| [04-protocol.md](04-protocol.md) | Greaseweazle command set as implemented by Ma'at, including what is refused |
 | [05-flux-capture.md](05-flux-capture.md) | Flux and index capture, stream encoding, limits, errors |
 | [06-drive-control.md](06-drive-control.md) | Drive select, motor, head, seek, timing parameters, watchdog |
-| [07-host-upload.md](07-host-upload.md) | What a host (Aaru) does to upload and start Maat over SAM-BA |
+| [07-host-upload.md](07-host-upload.md) | What a host (Aaru) does to upload and start Ma'at over SAM-BA |
 | [open-questions.md](open-questions.md) | Decisions still needed from the maintainer |
 
 ## Conventions

@@ -17,7 +17,7 @@ void delay_init(void)
 
     /* Capture mode with no trigger and no load: a plain 16-bit counter.
      * Capture mode keeps TIOA0 an input. TIOA0 is PA0, the write-data
-     * line, which Maat never hands to a peripheral anyway. */
+     * line, which Ma'at never hands to a peripheral anyway. */
     TC0->TC_CCR = TC_CCR_CLKDIS;
     TC0->TC_IDR = 0xFFFFFFFFu;
     TC0->TC_CMR = TC_CMR_TCCLKS_MCK2;

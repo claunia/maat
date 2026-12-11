@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-/* Test client for Maat: speaks the Greaseweazle protocol to the board's
+/* Test client for Ma'at: speaks the Greaseweazle protocol to the board's
  * bulk endpoints through libusb. It is a bring-up and regression tool,
  * not a dumping program, and it has no command that writes to a disk.
  *
@@ -471,7 +471,7 @@ int main(int argc, char **argv)
 
     if((ret = usb_cdc_open(ctx, vid, pid, &maat)) != 0)
     {
-        fprintf(stderr, "cannot open Maat: %s\n", libusb_strerror(ret));
+        fprintf(stderr, "cannot open Ma'at: %s\n", libusb_strerror(ret));
 
         return 1;
     }

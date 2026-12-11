@@ -5,9 +5,9 @@
 #include <stdint.h>
 
 /* AT91SAM7S256 Memory Controller: flash wait states (MC_FMR) and the
- * remap command (MC_RCR) that aliases SRAM at 0x0 so Maat can install its
+ * remap command (MC_RCR) that aliases SRAM at 0x0 so Ma'at can install its
  * own exception vector table (docs/spec is silent on this because it is
- * an implementation detail of how Maat survives being loaded mid-stream
+ * an implementation detail of how Ma'at survives being loaded mid-stream
  * by SAM-BA, not a behavioural requirement). */
 
 #define MC_RCR (*(volatile uint32_t *)0xFFFFFF00U)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Toolchain file for cross-compiling Maat with arm-none-eabi-gcc.
+# Toolchain file for cross-compiling Ma'at with arm-none-eabi-gcc.
 #
 # Usage:
 #   cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake

@@ -138,7 +138,7 @@ static void handle_get_descriptor(void)
         break;
 
     default:
-        /* Including the device qualifier: Maat is full-speed only. */
+        /* Including the device qualifier: Ma'at is full-speed only. */
         stall();
         break;
     }
@@ -155,7 +155,7 @@ static void handle_standard_request(void)
         break;
 
     case USB_REQ_CLEAR_FEATURE:
-        /* ENDPOINT_HALT is the only feature a host clears here. Maat
+        /* ENDPOINT_HALT is the only feature a host clears here. Ma'at
          * never halts a data endpoint, but the request also means
          * "restart with DATA0", which the endpoint reset does. */
         if((setup.bmRequestType & USB_REQ_RECIPIENT_MASK) == USB_REQ_RECIPIENT_EP)

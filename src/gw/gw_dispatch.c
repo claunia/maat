@@ -20,7 +20,7 @@
 /*
  * Command dispatcher (docs/spec/04-protocol.md). Packet layouts follow
  * Greaseweazle's cdc_acm_protocol.h. Every write-type command is refused:
- * Maat has no code that drives the write lines.
+ * Ma'at has no code that drives the write lines.
  */
 
 #define PIN_SETTLE_US 1000u /* after a density (pin 2) change, 06-drive-control.md 6.3 */
@@ -126,7 +126,7 @@ static void cmd_get_info(const gw_frame_t *f)
         memcpy(info, &bw_min, sizeof(bw_min));
         memcpy(info + sizeof(bw_min), &bw_max, sizeof(bw_max));
 
-        /* Maat extension, in bytes the protocol leaves unused: capture
+        /* Ma'at extension, in bytes the protocol leaves unused: capture
          * overruns during the last READ_FLUX (flux_capture.h). */
         overruns = flux_capture_overruns();
         memcpy(info + sizeof(bw_min) + sizeof(bw_max), &overruns, sizeof(overruns));
@@ -400,7 +400,7 @@ static void cmd_get_pin(const gw_frame_t *f)
 }
 
 /* Allowed packet lengths per command (cdc_acm_protocol.h). A zero
- * maximum marks a command Maat doesn't accept at any length. */
+ * maximum marks a command Ma'at doesn't accept at any length. */
 static const struct
 {
     uint8_t min, max;
@@ -500,7 +500,7 @@ void gw_dispatch_process(const gw_frame_t *f)
         reply(f->cmd, GW_ACK_OKAY);
         break;
 
-    /* Maat is read-only: no data is accepted after this answer. */
+    /* Ma'at is read-only: no data is accepted after this answer. */
     case GW_CMD_WRITE_FLUX:
     case GW_CMD_ERASE_FLUX:
         reply(f->cmd, GW_ACK_WRPROT);

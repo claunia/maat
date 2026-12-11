@@ -46,7 +46,7 @@ typedef struct
 #define AIC_SRCTYPE_EXT_HIGH_LEVEL (2u << 5)
 #define AIC_SRCTYPE_EXT_POSITIVE_EDGE (3u << 5)
 
-/* Interrupt source IDs used by Maat (subset; matches reg_pmc.h PID_*). */
+/* Interrupt source IDs used by Ma'at (subset; matches reg_pmc.h PID_*). */
 #define AIC_SRC_FIQ 0u
 #define AIC_SRC_PIOA 2u
 #define AIC_SRC_UDP 11u

@@ -37,7 +37,7 @@ static bool sram_is_remapped(void)
 }
 
 /*
- * Puts Maat's vector table at the start of the SRAM and makes sure the
+ * Puts Ma'at's vector table at the start of the SRAM and makes sure the
  * SRAM is what the CPU sees at address 0, where it fetches the IRQ
  * (0x18) and FIQ (0x1C) vectors. MUST be called with IRQ and FIQ masked.
  *

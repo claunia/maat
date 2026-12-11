@@ -18,7 +18,7 @@
 #define MAAT_USB_PID 0x0001u
 
 static const char usb_string_manufacturer[] = "Aaru";
-static const char usb_string_product[]      = "Maat (gw-compat)";
+static const char usb_string_product[]      = "Ma'at (gw-compat)";
 
 const usb_device_descriptor_t usb_device_descriptor = {
     .bLength            = sizeof(usb_device_descriptor_t),

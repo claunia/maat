@@ -52,7 +52,7 @@ void pio_init(void)
     for(i = 0; i < sizeof(deassert_high_outputs); i++) mask |= 1u << deassert_high_outputs[i];
     PIOA->PIO_SODR = mask;
 
-    /* PA13 (TRK00BY): not needed by Maat, kept inactive LOW (the only
+    /* PA13 (TRK00BY): not needed by Ma'at, kept inactive LOW (the only
      * output pin whose inactive level is low, not high -- 01-hardware.md
      * 1.3). */
     PIOA->PIO_CODR = 1u << PIN_TRK00BY;
