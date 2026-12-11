@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Every push to devel or main builds the firmware and publishes a release
+# named <UTC date>-<number>, the number counting releases made that day:
+# 20261211-1, 20261211-2, ... The release notes list the commits since
+# the previous release, and the firmware image is attached.
+
+name: Release
+
+on:
+  push:
+    branches: [devel, main]
+
+permissions:
+  contents: write
+
+# Two pushes close together must not pick the same release number.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Check out with full history and tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install the toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi \
+            libnewlib-arm-none-eabi ninja-build cmake
+
+      - name: Build the firmware
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
+          cmake --build build
+
+      - name: Run the host tests
+        run: |
+          cmake -S tests -B build-tests -G Ninja
+          cmake --build build-tests
+          ctest --test-dir build-tests --output-on-failure
+
+      - name: Name the release and write its notes
+        id: notes
+        run: |
+          set -euo pipefail
+          day=$(date -u +%Y%m%d)
+
+          # Releases are tagged with their name. The last one made today
+          # gives the next number; the newest of all is where the notes
+          # start.
+          last_today=$(git tag --list "${day}-*" | sed "s/^${day}-//" | grep -E '^[0-9]+$' | sort -n | tail -n 1 || true)
+          name="${day}-$(( ${last_today:-0} + 1 ))"
+          previous=$(git tag --list '[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*' --sort=-version:refname | head -n 1)
+
+          {
+            if [ -n "$previous" ]; then
+              echo "Changes since ${previous}:"
+              range="${previous}..HEAD"
+            else
+              echo "Changes:"
+              range="HEAD"
+            fi
+            echo
+            git log --no-merges --format='- %s (%h)' "$range"
+          } > notes.md
+
+          echo "name=${name}" >> "$GITHUB_OUTPUT"
+          echo "Release ${name}"
+          cat notes.md
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          name="${{ steps.notes.outputs.name }}"
+          cp build/maat.bin "maat-${name}.bin"
+          cp build/src/maat.elf "maat-${name}.elf"
+          gh release create "$name" \
+            --target "$GITHUB_SHA" \
+            --title "$name" \
+            --notes-file notes.md \
+            "maat-${name}.bin" "maat-${name}.elf"
