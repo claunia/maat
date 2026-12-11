@@ -26,31 +26,49 @@ void usb_bulk_init(void)
     rx_next_bank = UDP_CSR_RX_DATA_BK0;
 }
 
-static void poll_rx(void)
+/* Takes one received packet out of the endpoint, if there is one.
+ * Returns its length (which can be 0) or -1. */
+static int rx_take_packet(uint8_t *packet)
 {
-    uint8_t  packet[USB_BULK_MAX_PACKET];
     uint32_t csr   = udp_csr(USB_EP_BULK_OUT);
     uint32_t banks = csr & (UDP_CSR_RX_DATA_BK0 | UDP_CSR_RX_DATA_BK1);
-    uint32_t bank, len, i;
+    uint32_t bank, len;
 
-    if(banks == 0) return;
-
-    /* Until a packet is taken the host is NAKed, which is the flow
-     * control: only take one when all of it fits. */
-    if(ring_buffer_free_space(&rx_ring) < USB_BULK_MAX_PACKET) return;
+    if(banks == 0) return -1;
 
     /* With both banks full, the FIFO shows the older packet first; the
      * banks alternate, so it is the one expected next. */
     bank = (banks == (UDP_CSR_RX_DATA_BK0 | UDP_CSR_RX_DATA_BK1)) ? rx_next_bank : banks;
     len  = udp_csr_rx_count(csr);
 
-    if(len > sizeof(packet)) len = sizeof(packet);
+    if(len > USB_BULK_MAX_PACKET) len = USB_BULK_MAX_PACKET;
 
     udp_ep_read(USB_EP_BULK_OUT, packet, len);
     udp_csr_clear(USB_EP_BULK_OUT, bank);
     rx_next_bank = (bank == UDP_CSR_RX_DATA_BK0) ? UDP_CSR_RX_DATA_BK1 : UDP_CSR_RX_DATA_BK0;
 
+    return (int)len;
+}
+
+static void poll_rx(void)
+{
+    uint8_t packet[USB_BULK_MAX_PACKET];
+    int     len, i;
+
+    /* Until a packet is taken the host is NAKed, which is the flow
+     * control: only take one when all of it fits. */
+    if(ring_buffer_free_space(&rx_ring) < USB_BULK_MAX_PACKET) return;
+
+    len = rx_take_packet(packet);
+
     for(i = 0; i < len; i++) (void)ring_buffer_push(&rx_ring, packet[i]);
+}
+
+int usb_bulk_rx_direct(uint8_t *packet)
+{
+    if(!usb_is_configured() || seen_epoch != usb_config_epoch() || !ring_buffer_is_empty(&rx_ring)) return -1;
+
+    return rx_take_packet(packet);
 }
 
 /* Moves up to one packet from the TX buffer into the IN FIFO. */

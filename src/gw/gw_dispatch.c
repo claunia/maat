@@ -267,12 +267,26 @@ static void cmd_sink_bytes(const gw_frame_t *f)
 
     while(count > 0)
     {
+        uint8_t  packet[SOURCE_CHUNK_BYTES];
         uint32_t taken = 0;
-        uint8_t  byte;
+        int      len, i;
 
-        while(count > 0 && usb_bulk_rx_pop(&byte))
+        /* Bytes that arrived with the command are in the RX buffer;
+         * the rest comes straight from the endpoint. */
+        while(count > 0 && usb_bulk_rx_pop(&packet[0]))
         {
-            if(byte != (uint8_t)r) status = GW_ACK_BAD_COMMAND;
+            if(packet[0] != (uint8_t)r) status = GW_ACK_BAD_COMMAND;
+
+            r = pattern_next(r);
+            count--;
+            taken++;
+        }
+
+        len = (count > 0) ? usb_bulk_rx_direct(packet) : -1;
+
+        for(i = 0; i < len && count > 0; i++)
+        {
+            if(packet[i] != (uint8_t)r) status = GW_ACK_BAD_COMMAND;
 
             r = pattern_next(r);
             count--;
@@ -280,7 +294,8 @@ static void cmd_sink_bytes(const gw_frame_t *f)
         }
 
         gw_dispatch_bw_account(taken);
-        usb_bulk_poll();
+
+        if(len < 0) usb_bulk_poll();
 
         if(!usb_is_configured() || usb_abort_pending()) return;
     }

@@ -25,6 +25,12 @@ void usb_bulk_flush(void);
 bool     usb_bulk_rx_pop(uint8_t *out);
 uint32_t usb_bulk_rx_available(void);
 
+/* Takes one packet straight from the endpoint into `packet` (64 bytes),
+ * without the RX buffer: SINK_BYTES' path. Returns its length, or -1
+ * when there is none or the RX buffer still holds earlier bytes, which
+ * must be popped first. */
+int usb_bulk_rx_direct(uint8_t *packet);
+
 /* Queues one byte; false if the TX buffer is full. */
 bool     usb_bulk_tx_push(uint8_t byte);
 uint32_t usb_bulk_tx_free_space(void);
