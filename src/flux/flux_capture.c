@@ -54,7 +54,14 @@
  *   FIQ in flux_fiq.S, about 0.4 us more. Transitions 0.8 us apart or
  *   more are therefore always captured separately; closer ones can be
  *   merged into one interval, which the overrun counter reports. No
- *   overrun was seen in any DD read.
+ *   overrun was seen in any DD or HD read.
+ * - HD (a 500 kbit/s MFM image, up to 485 000 transitions per second):
+ *   the stream went out at up to 485 kB/s with no overrun and no buffer
+ *   overflow.
+ * - Accuracy: every interval read from the Gotek fixtures DSKA0080 (DD)
+ *   and DSKA0085 (HD) equals the image's, over 12 revolutions each; no
+ *   interval is more than 1 tick away from a whole number of bit cells
+ *   at HD.
  */
 
 _Static_assert(offsetof(flux_fiq_state_t, index_count) == FLUX_STATE_INDEX_COUNT, "flux_fiq.h offsets");
