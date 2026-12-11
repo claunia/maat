@@ -91,12 +91,25 @@ cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm-none-eabi.cmake
 cmake --build build
 ```
 
-Host-side tests (when they exist) build separately with the native compiler:
+Host-side tests build separately with the native compiler:
 
 ```bash
 cmake -S tests -B build-tests -G Ninja
 cmake --build build-tests && ctest --test-dir build-tests --output-on-failure
 ```
+
+Host tools (they need libusb-1.0) build the same way:
+
+```bash
+cmake -S tools -B build-tools -G Ninja
+cmake --build build-tools
+```
+
+- `build-tools/maat_upload [-s serial] build/maat.bin` uploads the image through the SAM-BA boot ROM and starts it.
+  The board must be in SAM-BA: press RESET if it runs the official firmware.
+- `build-tools/maat_test <action>...` speaks the Greaseweazle protocol to a running Maat (`info`, `seek`, `read`,
+  `bw`, ..., and `bootloader` to return to SAM-BA). Run it without arguments for the list.
+- `tools/99-maat.rules` is a udev rule that gives the `floppy` group access to the board.
 
 ## Testing
 

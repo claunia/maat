@@ -37,7 +37,7 @@ host software (Greaseweazle's `gw`, and Aaru) can open it as a serial port.
 - **Serial number**: the AT91SAM7S256 has **no unique ID**. The image therefore carries a serial number that the host
   writes in before upload (07-host-upload.md, image header). The descriptor reports that string. If the host leaves it
   unset, Maat reports a fixed placeholder, and hosts can't tell two boards apart.
-- `bMaxPacketSize0` = 8 or 64 (64 preferred where the UDP allows it).
+- `bMaxPacketSize0` = **8**: endpoint 0 of the AT91SAM7S UDP holds 8 bytes (datasheet, UDP endpoint table).
 - bmAttributes: self-powered is **not** true (the MCU runs from USB power on most setups); report bus-powered,
   MaxPower 100 mA. The drive is powered separately.
 - No string descriptor may contain "KryoFlux" or "softpres".
