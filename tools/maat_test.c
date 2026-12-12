@@ -37,10 +37,10 @@ enum
     CMD_NOCLICK_STEP    = 22,
 
     /* Ma'at extension (docs/spec/04-protocol.md, 4.8). */
-    CMD_MAAT_SET_FLUX_ENCODING = 0x80,
+    CMD_MAAT_SET_FLUX_ENCODING = 0xF0,
 };
 
-#define GETINFO_MAAT_EXTENSIONS 0x80u
+#define GETINFO_MAAT_EXTENSIONS 0xF0u
 
 #define IO_TIMEOUT_MS 10000u
 #define CDC_SET_LINE_CODING 0x20u
@@ -488,13 +488,13 @@ static void do_read(uint32_t revolutions, uint32_t ticks, FILE *save, FILE *raw)
     report("GET_FLUX_STATUS", command(CMD_GET_FLUX_STATUS, NULL, 0));
 }
 
-/* GET_INFO 0x80: Ma'at's extensions (04-protocol.md, 4.8.3). */
+/* GET_INFO 0xF0: Ma'at's extensions (04-protocol.md, 4.8.3). */
 static void do_ext(void)
 {
     uint8_t idx = GETINFO_MAAT_EXTENSIONS;
     uint8_t info[32];
 
-    if(report("GET_INFO(0x80)", command(CMD_GET_INFO, &idx, 1)) != 0) return;
+    if(report("GET_INFO(0xF0)", command(CMD_GET_INFO, &idx, 1)) != 0) return;
 
     read_exact(info, sizeof(info), IO_TIMEOUT_MS);
     printf("  magic %.4s ext_version=%u features=0x%04X packed_widths=0x%02X max_base=%u\n", (const char *)info,
@@ -534,7 +534,7 @@ static void usage(void)
           "  stall <ms>            make later reads wait before collecting data\n"
           "  abortnext             make the next read stop after its first bytes\n"
           "  status                GET_FLUX_STATUS\n"
-          "  ext                   GET_INFO 0x80 (Ma'at extensions)\n"
+          "  ext                   GET_INFO 0xF0 (Ma'at extensions)\n"
           "  pack <w> <base>       packed flux encoding for later reads (w = 4, 5, 6)\n"
           "  pack off              back to Greaseweazle's encoding\n"
           "  bw <bytes>            SOURCE_BYTES and SINK_BYTES throughput\n"

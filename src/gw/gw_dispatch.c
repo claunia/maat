@@ -108,7 +108,7 @@ static void bw_finish(void)
 
 /* ---- Commands ---- */
 
-/* GET_INFO index 0x80 (04-protocol.md, 4.8.3); the caller zeroed it. */
+/* GET_INFO index 0xF0 (04-protocol.md, 4.8.3); the caller zeroed it. */
 static void build_ext_info(maat_ext_info_t *ext)
 {
     uint32_t width, base;

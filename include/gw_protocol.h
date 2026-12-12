@@ -43,8 +43,9 @@ enum gw_cmd
 #define GW_MAX_CMD 22u
 
 /* Ma'at extension commands (04-protocol.md, 4.8): above max_cmd on
- * purpose, which stays 22. 0x81-0x8F are reserved and refused. */
-#define MAAT_CMD_SET_FLUX_ENCODING 0x80u
+ * purpose, which stays 22. They use Greaseweazle's third-party range,
+ * 0xF0-0xFF; 0xF1-0xFF are reserved and refused. */
+#define MAAT_CMD_SET_FLUX_ENCODING 0xF0u
 
 enum gw_ack
 {
@@ -95,9 +96,9 @@ typedef struct __attribute__((packed))
 
 _Static_assert(sizeof(gw_info_t) == 32, "gw_info_t must be 32 bytes");
 
-/* ---- Ma'at extensions: GET_INFO index 0x80 (04-protocol.md, 4.8.3) ---- */
+/* ---- Ma'at extensions: GET_INFO index 0xF0 (04-protocol.md, 4.8.3) ---- */
 
-#define MAAT_GETINFO_EXTENSIONS 0x80u
+#define MAAT_GETINFO_EXTENSIONS 0xF0u
 
 #define MAAT_EXT_VERSION 1u
 #define MAAT_EXT_FEATURE_PACKED_FLUX (1u << 0)

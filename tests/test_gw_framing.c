@@ -79,6 +79,7 @@ static void test_maat_extension_command(void)
 {
     uint8_t           ext[]      = {MAAT_CMD_SET_FLUX_ENCODING, 6, 1, 5, 20, 0};
     uint8_t           reserved[] = {MAAT_CMD_SET_FLUX_ENCODING + 1, 2};
+    uint8_t           old[]      = {0x80, 2};
     gw_frame_t        frame;
     uint32_t          consumed;
     gw_parse_result_t r = gw_framing_parse(ext, sizeof(ext), &frame, &consumed);
@@ -89,6 +90,11 @@ static void test_maat_extension_command(void)
     CHECK(frame.args[1] == 5);
 
     r = gw_framing_parse(reserved, sizeof(reserved), &frame, &consumed);
+    CHECK(r == GW_PARSE_BAD_COMMAND);
+    CHECK(consumed == 2);
+
+    /* The interim number, before the third-party range was assigned. */
+    r = gw_framing_parse(old, sizeof(old), &frame, &consumed);
     CHECK(r == GW_PARSE_BAD_COMMAND);
     CHECK(consumed == 2);
 }
