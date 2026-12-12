@@ -37,9 +37,11 @@
  *
  * With the packed encoding (05-flux-capture.md, 5.6) one of the
  * _fiq_packed_N handlers writes codes instead, and checks the buffer
- * against flux_fiq_state.tail once every 256 bytes. An index pulse then
- * waits for the escape the next capture opens; if none comes, the end of
- * the stream opens it (send_packed_end).
+ * against flux_fiq_state.tail once every 256 bytes. An index pulse
+ * writes nothing there: it leaves the bits that were waiting in its queue
+ * entry, and the next capture leaves its interval there too. This loop
+ * writes them (send_packed_index),
+ * where the pulse was, so the handler stays as short as the standard one.
  *
  * This file starts and stops the capture, copies the buffer to bulk IN
  * and applies the stop conditions. Their timing comes from the delay
@@ -69,22 +71,34 @@
  *   (DD) and DSKA0085 (HD) equals the image's, over 12 revolutions each;
  *   no interval is more than 1 tick away from a whole number of bit
  *   cells at HD.
+ * - Gotek serving a 2.88 MB IMG (ED, 1 Mbit/s), packed encoding, width 5,
+ *   base 20: all 160 tracks read on the first attempt, 2 revolutions
+ *   each, no overrun and no overflow; the sectors rebuild the IMG byte for
+ *   byte. 0.625 stream bytes per transition, about 587 kB/s on the
+ *   zero-filled tracks that overflow with the standard encoding.
+ * - Index pulses at ED, measured with timer/counter 0: a Gotek puts a
+ *   transition right after the pulse, and the handlers must read the
+ *   capture register before each next transition loads it. The packed
+ *   index path takes about 25 ticks (26 with the probe); an earlier
+ *   version that wrote the escape itself took over 50, and lost a
+ *   transition at a quarter of the pulses.
  */
 
+_Static_assert(offsetof(flux_fiq_state_t, save_r0) == FLUX_STATE_SAVE_R0, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, save_r1) == FLUX_STATE_SAVE_R1, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, save_lr) == FLUX_STATE_SAVE_LR, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, index_count) == FLUX_STATE_INDEX_COUNT, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, overruns) == FLUX_STATE_OVERRUNS, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, ring_full) == FLUX_STATE_RING_FULL, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, index_mask) == FLUX_STATE_INDEX_MASK, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, index_masked) == FLUX_STATE_INDEX_MASKED, "flux_fiq.h offsets");
-_Static_assert(offsetof(flux_fiq_state_t, save_r0) == FLUX_STATE_SAVE_R0, "flux_fiq.h offsets");
-_Static_assert(offsetof(flux_fiq_state_t, save_r1) == FLUX_STATE_SAVE_R1, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, save_sr) == FLUX_STATE_SAVE_SR, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, index_taken) == FLUX_STATE_INDEX_TAKEN, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, index_queue) == FLUX_STATE_INDEX_QUEUE, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, offset) == FLUX_STATE_OFFSET, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, tail) == FLUX_STATE_TAIL, "flux_fiq.h offsets");
-_Static_assert(offsetof(flux_fiq_state_t, save_lr) == FLUX_STATE_SAVE_LR, "flux_fiq.h offsets");
-_Static_assert(sizeof(flux_fiq_state.index_queue[0]) == 8, "flux_fiq.S indexes the queue in steps of 8");
+_Static_assert(offsetof(flux_fiq_state_t, after_index) == FLUX_STATE_AFTER_INDEX, "flux_fiq.h offsets");
+_Static_assert(sizeof(flux_fiq_state.index_queue[0]) == 16, "flux_fiq.S indexes the queue in steps of 16");
 
 #define FLUX_BUF ((uint8_t *)FLUX_BUF_START)
 
@@ -152,9 +166,11 @@ static void capture_start(const flux_read_args_t *args, bool packed)
     {
         static void (*const handlers[])(void) = {_fiq_packed_4, _fiq_packed_5, _fiq_packed_6};
 
-        flux_fiq_state.offset = 0;
-        flux_fiq_state.tail   = FLUX_BUF;
-        flux_fiq_setup_packed(FLUX_BUF, FLUX_PACKED_CONTROL(encoding_width, encoding_base));
+        flux_fiq_state.offset      = 0;
+        flux_fiq_state.tail        = FLUX_BUF;
+        flux_fiq_state.after_index = &flux_fiq_state.index_queue[0].after;
+        flux_fiq_setup_packed(FLUX_BUF, FLUX_PACKED_CONTROL(encoding_width, encoding_base) |
+                                            (args->index_mask ? FLUX_PACKED_DEBOUNCE : 0u));
         vectors_set_fiq(handlers[encoding_width - FLUX_PACKED_WIDTH_MIN]);
     }
     else
@@ -219,10 +235,46 @@ static bool send_index(uint32_t ticks)
     return usb_bulk_tx_write(op, sizeof(op));
 }
 
-/* Packed encoding: the end of the stream (05-flux-capture.md, 5.6.5).
- * Index pulses still queued are those whose escape no capture came to
- * open: it goes first, then them, then 0x00. False if the host went away
- * or aborted. */
+/* Packed encoding: an escape opened by an index pulse, not closed yet by
+ * the interval after it (the capture stopped first). */
+static bool packed_escape_open;
+
+/* Packed encoding: an index pulse at its place in the stream (flux_fiq.S
+ * leaves this to the read loop): the bits that were waiting, ESC and
+ * padding (unless an earlier pulse opened the escape), the INDEX opcode,
+ * then the interval after the pulse in byte form. `after` is that
+ * interval, 0 if none came, or FLUX_AFTER_ANOTHER_INDEX. False if the host
+ * went away or aborted. */
+static bool send_packed_index(uint32_t slot, uint32_t after)
+{
+    flux_packed_t p;
+    uint8_t       out[FLUX_PACKED_MAX_BYTES];
+    size_t        len;
+    uint32_t      bits = flux_fiq_state.index_queue[slot].bits;
+
+    flux_packed_init(&p, encoding_width, encoding_base);
+    p.acc     = bits & 0x00FFFFFFu;
+    p.bits    = bits >> 24;
+    p.escaped = packed_escape_open;
+    len       = flux_packed_escape(&p, out);
+    gw_dispatch_bw_account(len);
+
+    if(!usb_bulk_tx_write(out, len) || !send_index(flux_fiq_state.index_queue[slot].ticks)) return false;
+
+    packed_escape_open = after == 0 || after == FLUX_AFTER_ANOTHER_INDEX;
+
+    if(packed_escape_open) return true;
+
+    len = flux_packed_interval(&p, after, out);
+    gw_dispatch_bw_account(len);
+
+    return usb_bulk_tx_write(out, len);
+}
+
+/* Packed encoding: the end of the stream (05-flux-capture.md, 5.6.5):
+ * the bits the handler still holds, ESC and padding unless an index
+ * pulse left an escape open, then 0x00. False if the host went away or
+ * aborted. */
 static bool send_packed_end(void)
 {
     flux_packed_t p;
@@ -230,23 +282,9 @@ static bool send_packed_end(void)
     size_t        len;
 
     flux_packed_init(&p, encoding_width, encoding_base);
-    p.acc = flux_fiq_packed_bits(&p.bits);
-
-    if(flux_fiq_state.index_taken != flux_fiq_state.index_count)
-    {
-        len = flux_packed_escape(&p, out);
-
-        if(!usb_bulk_tx_write(out, len)) return false;
-
-        for(; flux_fiq_state.index_taken != flux_fiq_state.index_count; flux_fiq_state.index_taken++)
-        {
-            uint32_t slot = flux_fiq_state.index_taken & (FLUX_INDEX_QUEUE_LEN - 1u);
-
-            if(!send_index(flux_fiq_state.index_queue[slot].ticks)) return false;
-        }
-    }
-
-    len = flux_packed_eos(&p, out);
+    p.acc     = flux_fiq_packed_bits(&p.bits);
+    p.escaped = packed_escape_open;
+    len       = flux_packed_eos(&p, out);
 
     return usb_bulk_tx_write(out, len);
 }
@@ -267,6 +305,7 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
     uint32_t serviced_ms = tick_ms_now() - 1u;
 
+    packed_escape_open = false;
     capture_start(args, packed);
 
     for(;;)
@@ -312,7 +351,20 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
                 if(distance == 0)
                 {
-                    if(!send_index(flux_fiq_state.index_queue[slot].ticks)) break;
+                    if(!packed)
+                    {
+                        if(!send_index(flux_fiq_state.index_queue[slot].ticks)) break;
+                    }
+                    else
+                    {
+                        /* The interval after the pulse goes with it: wait
+                         * for it while the capture runs. */
+                        uint32_t after = flux_fiq_state.index_queue[slot].after;
+
+                        if(after == 0 && capturing) break;
+
+                        if(!send_packed_index(slot, after)) break;
+                    }
 
                     flux_fiq_state.index_taken++;
 
@@ -347,9 +399,7 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
         if(!capturing)
         {
-            /* Packed: index pulses left at this point wait for an escape
-             * that send_packed_end() writes. */
-            if(available == 0 && (packed || flux_fiq_state.index_taken == flux_fiq_state.index_count)) break;
+            if(available == 0 && flux_fiq_state.index_taken == flux_fiq_state.index_count) break;
 
             continue;
         }
@@ -369,6 +419,12 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
         {
             /* The handler has already stopped itself (5.4). Everything in
              * the ring is intact and still goes out. */
+            status = GW_ACK_FLUX_OVERFLOW;
+        }
+        else if(flux_fiq_state.index_count - flux_fiq_state.index_taken > FLUX_INDEX_QUEUE_LEN)
+        {
+            /* The packed handlers don't check the index queue for room:
+             * an entry was overwritten before it was sent. */
             status = GW_ACK_FLUX_OVERFLOW;
         }
         else if(flux_fiq_state.overruns != 0)

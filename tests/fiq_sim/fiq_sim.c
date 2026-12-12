@@ -187,9 +187,12 @@ static void expect_index(uint32_t t)
         expected_len += (uint32_t)flux_encode_index(t, expected + expected_len);
 }
 
+static bool escape_open;
+
 /* The read loop: bytes up to the write pointer, each index pulse when
- * its place is reached. */
-static void drain(void)
+ * its place is reached (flux_capture.c). `ending`: the capture has
+ * stopped, so an index pulse doesn't wait for the interval after it. */
+static void drain_loop(bool ending)
 {
     for(;;)
     {
@@ -199,7 +202,29 @@ static void drain(void)
 
             if(flux_fiq_state.index_queue[slot].position == tail)
             {
-                stream_len += (uint32_t)flux_encode_index(flux_fiq_state.index_queue[slot].ticks, stream + stream_len);
+                if(!packed)
+                    stream_len +=
+                        (uint32_t)flux_encode_index(flux_fiq_state.index_queue[slot].ticks, stream + stream_len);
+                else
+                {
+                    uint32_t      after = flux_fiq_state.index_queue[slot].after;
+                    uint32_t      bits  = flux_fiq_state.index_queue[slot].bits;
+                    flux_packed_t p;
+
+                    if(after == 0 && !ending) break;
+
+                    flux_packed_init(&p, width, base);
+                    p.acc     = bits & 0x00FFFFFFu;
+                    p.bits    = bits >> 24;
+                    p.escaped = escape_open;
+                    stream_len += (uint32_t)flux_packed_escape(&p, stream + stream_len);
+                    stream_len +=
+                        (uint32_t)flux_encode_index(flux_fiq_state.index_queue[slot].ticks, stream + stream_len);
+                    escape_open = after == 0 || after == FLUX_AFTER_ANOTHER_INDEX;
+
+                    if(!escape_open) stream_len += (uint32_t)flux_packed_interval(&p, after, stream + stream_len);
+                }
+
                 flux_fiq_state.index_taken++;
 
                 continue;
@@ -219,6 +244,8 @@ static void drain(void)
         regs.r11 = (uint32_t)flux_fiq_stop_point(tail, BUF, FLUX_BUF_SIZE);
 }
 
+static void drain(void) { drain_loop(false); }
+
 static void start(uint32_t code_width, uint32_t code_base)
 {
     static void (*const packed_handlers[])(void) = {_fiq_packed_4, _fiq_packed_5, _fiq_packed_6};
@@ -226,6 +253,7 @@ static void start(uint32_t code_width, uint32_t code_base)
     memset(&flux_fiq_state, 0, sizeof(flux_fiq_state));
     memset(BUF, 0xAA, FLUX_BUF_SIZE);
 
+    escape_open  = false;
     width        = code_width;
     base         = code_base;
     packed       = code_width != 0;
@@ -238,9 +266,10 @@ static void start(uint32_t code_width, uint32_t code_base)
 
     if(packed)
     {
-        regs.r11            = FLUX_PACKED_CONTROL(width, base);
-        flux_fiq_state.tail = BUF;
-        handler             = packed_handlers[width - FLUX_PACKED_WIDTH_MIN];
+        regs.r11                   = FLUX_PACKED_CONTROL(width, base);
+        flux_fiq_state.tail        = BUF;
+        flux_fiq_state.after_index = &flux_fiq_state.index_queue[0].after;
+        handler                    = packed_handlers[width - FLUX_PACKED_WIDTH_MIN];
         flux_packed_init(&reference, width, base);
     }
     else
@@ -255,7 +284,7 @@ static void finish(void)
 {
     flux_packed_t p;
 
-    drain();
+    drain_loop(true);
 
     if(!packed)
     {
@@ -266,21 +295,9 @@ static void finish(void)
     }
 
     flux_packed_init(&p, width, base);
-    p.acc  = regs.r10;
-    p.bits = regs.r11 & 0xFFu;
-
-    if(flux_fiq_state.index_taken != flux_fiq_state.index_count)
-    {
-        stream_len += (uint32_t)flux_packed_escape(&p, stream + stream_len);
-
-        for(; flux_fiq_state.index_taken != flux_fiq_state.index_count; flux_fiq_state.index_taken++)
-        {
-            uint32_t slot = flux_fiq_state.index_taken & (FLUX_INDEX_QUEUE_LEN - 1u);
-
-            stream_len += (uint32_t)flux_encode_index(flux_fiq_state.index_queue[slot].ticks, stream + stream_len);
-        }
-    }
-
+    p.acc     = regs.r10;
+    p.bits    = regs.r11 & 0xFFu;
+    p.escaped = escape_open;
     stream_len += (uint32_t)flux_packed_eos(&p, stream + stream_len);
     expected_len += (uint32_t)flux_packed_eos(&reference, expected + expected_len);
 }

@@ -8,19 +8,20 @@
  * flux_fiq_state_t, for the assembly side; flux_capture.c checks them.
  */
 
-#define FLUX_STATE_INDEX_COUNT 0   /* index pulses recorded */
-#define FLUX_STATE_OVERRUNS 4      /* captures the handler came too late for */
-#define FLUX_STATE_RING_FULL 8     /* non-zero: the ring filled up, capture stopped */
-#define FLUX_STATE_INDEX_MASK 12   /* non-zero: mask the index input after each pulse */
-#define FLUX_STATE_INDEX_MASKED 16 /* non-zero: the handler masked the index input */
-#define FLUX_STATE_SAVE_R0 20
-#define FLUX_STATE_SAVE_R1 24
-#define FLUX_STATE_SAVE_SR 28
-#define FLUX_STATE_INDEX_TAKEN 32 /* index pulses the read loop has put in the stream */
-#define FLUX_STATE_INDEX_QUEUE 36 /* index pulses waiting for the read loop */
-#define FLUX_STATE_OFFSET 100     /* packed encoding: ticks to add to the next interval */
-#define FLUX_STATE_TAIL 104       /* packed encoding: the read loop's position in the buffer */
-#define FLUX_STATE_SAVE_LR 108
+#define FLUX_STATE_SAVE_R0 0 /* r0, r1, lr: saved together (stm/ldm) by the slow paths */
+#define FLUX_STATE_SAVE_R1 4
+#define FLUX_STATE_SAVE_LR 8
+#define FLUX_STATE_INDEX_COUNT 12  /* index pulses recorded */
+#define FLUX_STATE_OVERRUNS 16     /* captures the handler came too late for */
+#define FLUX_STATE_RING_FULL 20    /* non-zero: the ring filled up, capture stopped */
+#define FLUX_STATE_INDEX_MASK 24   /* non-zero: mask the index input after each pulse */
+#define FLUX_STATE_INDEX_MASKED 28 /* non-zero: the handler masked the index input */
+#define FLUX_STATE_SAVE_SR 32
+#define FLUX_STATE_INDEX_TAKEN 36  /* index pulses the read loop has put in the stream */
+#define FLUX_STATE_INDEX_QUEUE 40  /* index pulses waiting for the read loop, 16 bytes each */
+#define FLUX_STATE_OFFSET 168      /* packed encoding: ticks to add to the next interval */
+#define FLUX_STATE_TAIL 172        /* packed encoding: the read loop's position in the buffer */
+#define FLUX_STATE_AFTER_INDEX 176 /* packed encoding: where the interval after the last index pulse goes */
 
 /* Index pulses the handler can record ahead of the read loop. The loop
  * takes them within microseconds; this only has to cover hard-sectored
@@ -36,10 +37,15 @@
 #define FLUX_SPACE_CHUNK 0x08000000
 
 /* Packed encoding (docs/spec/05-flux-capture.md, 5.6): the handler's
- * control register, r11. Bits 0-7 count the bits waiting in r10, 8-14
- * hold the code width, 15-24 the base; bit 31 sends the next capture down
- * the slow path. */
+ * control register, r11. Bits 0-7 count the bits waiting in r10, 8-10
+ * hold the code width, 15-24 the base; bit 11 and bits 29-31 are flags
+ * (flux_fiq.S). */
 #define FLUX_PACKED_CONTROL(width, base) (((uint32_t)(base) << 15) | ((uint32_t)(width) << 8))
+#define FLUX_PACKED_DEBOUNCE (1u << 11) /* index_mask is set */
+
+/* index_queue[].after: another index pulse came before the next
+ * transition, and goes in the same escape. */
+#define FLUX_AFTER_ANOTHER_INDEX 0xFFFFFFFFu
 
 #ifndef __ASSEMBLER__
 
@@ -47,28 +53,35 @@
 
 typedef struct
 {
+    uint32_t          save_r0;
+    uint32_t          save_r1;
+    uint32_t          save_lr;
     volatile uint32_t index_count;
     volatile uint32_t overruns;
     volatile uint32_t ring_full;
     volatile uint32_t index_mask;
     volatile uint32_t index_masked;
-    uint32_t          save_r0;
-    uint32_t          save_r1;
     uint32_t          save_sr;
     volatile uint32_t index_taken;
 
     /* One index pulse: where it goes in the stream, and its time in
-     * ticks after the sample cursor at that point. */
+     * ticks after the sample cursor at that point. The packed handlers
+     * also leave the bits that were waiting (the earliest in bit 0) and
+     * their count (bits 24-31), and the next capture its interval (`after`,
+     * 0 until then; FLUX_AFTER_ANOTHER_INDEX if another pulse came first): the read loop writes the bits, ESC and
+     * padding, the opcode and that interval in byte form, and the stream goes on from `position`. */
     struct
     {
         uint8_t *volatile position;
         volatile uint32_t ticks;
+        volatile uint32_t bits;
+        volatile uint32_t after;
     } index_queue[FLUX_INDEX_QUEUE_LEN];
 
     /* Packed encoding only. */
     volatile int32_t offset;
     uint8_t *volatile tail;
-    uint32_t save_lr;
+    volatile uint32_t *after_index; /* the last pulse's `after` */
 } flux_fiq_state_t;
 
 extern flux_fiq_state_t flux_fiq_state;
