@@ -98,6 +98,7 @@ _Static_assert(offsetof(flux_fiq_state_t, index_queue) == FLUX_STATE_INDEX_QUEUE
 _Static_assert(offsetof(flux_fiq_state_t, offset) == FLUX_STATE_OFFSET, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, tail) == FLUX_STATE_TAIL, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, after_index) == FLUX_STATE_AFTER_INDEX, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, race_count) == FLUX_STATE_RACE_COUNT, "flux_fiq.h offsets");
 _Static_assert(sizeof(flux_fiq_state.index_queue[0]) == 16, "flux_fiq.S indexes the queue in steps of 16");
 
 #define FLUX_BUF ((uint8_t *)FLUX_BUF_START)

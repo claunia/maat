@@ -257,6 +257,7 @@ fiq_no_capture:
 4:  tst     r12, #TC_SR_COVFS
     addne   r10, r10, #0x10000              /* before the transition, as in fiq_unusual */
     ldr     r0, [r8, #TC_RA]
+    str     r0, [r13, #FLUX_STATE_RACE_COUNT] /* the transition's count, written below */
     bic     r12, r12, #TC_SR_COVFS
     str     r12, [r13, #FLUX_STATE_SAVE_SR]
 5:  add     r0, r0, r10
@@ -300,7 +301,20 @@ fiq_no_capture:
 
     tst     r12, #TC_SR_LDRAS
     subseq  pc, lr, #4
-    b       fiq_capture_unusual
+
+    /* The transition that came while the pulse was taken, with the count
+     * read then. Register A is not read again: by now it may hold the
+     * next transition, and reading it would hide that one's overrun
+     * (datasheet: the flag means a load before the previous value was
+     * read) and lose it. */
+    tst     r12, #TC_SR_LOVRS
+    ldrne   r12, [r13, #FLUX_STATE_OVERRUNS]
+    addne   r12, r12, #1
+    strne   r12, [r13, #FLUX_STATE_OVERRUNS]
+    ldr     r13, [r13, #FLUX_STATE_RACE_COUNT]
+    add     r12, r13, r10
+    mov     r10, #0
+    b       fiq_emit
 
 /* ---- The stop point, reached in the middle of an item ----
  * Called with bl from PUT_S (r13 = flux_fiq_state): stops the capture as

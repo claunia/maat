@@ -21,6 +21,7 @@
 #define FLUX_STATE_INDEX_QUEUE 40  /* index pulses waiting for the read loop, 16 bytes each */
 #define FLUX_STATE_OFFSET 168      /* packed encoding: ticks to add to the next interval */
 #define FLUX_STATE_TAIL 172        /* packed encoding: the read loop's position in the buffer */
+#define FLUX_STATE_RACE_COUNT 180  /* standard encoding: count of a transition an index pulse took */
 #define FLUX_STATE_AFTER_INDEX 176 /* packed encoding: where the interval after the last index pulse goes */
 
 /* Index pulses the handler can record ahead of the read loop. The loop
@@ -82,6 +83,9 @@ typedef struct
     volatile int32_t offset;
     uint8_t *volatile tail;
     volatile uint32_t *after_index; /* the last pulse's `after` */
+
+    /* Standard encoding only. */
+    uint32_t race_count;
 } flux_fiq_state_t;
 
 extern flux_fiq_state_t flux_fiq_state;
