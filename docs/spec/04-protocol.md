@@ -13,7 +13,7 @@ Ma'at implements, how, and with which values.
   rely on that, but MUST NOT lock up if a host breaks the rule. Use `BAUD_CLEAR_COMMS` (03-usb.md) to recover.
 - A packet whose `len` is outside the range allowed for that command → `ACK_BAD_COMMAND`.
 - An unknown `cmd`, or one above `max_cmd` → `ACK_BAD_COMMAND`, **except** the Ma'at extension commands of 4.8
-  (0x80–0x8F), which are above `max_cmd` on purpose.
+  (0xF0–0xFF), which are above `max_cmd` on purpose.
 
 ## 4.2 Command support
 
@@ -47,8 +47,8 @@ Greaseweazle command set, and Greaseweazle hosts must see nothing new there.
 
 | Cmd | Name | Ma'at |
 |---|---|---|
-| 0x80 | MAAT_SET_FLUX_ENCODING | **yes**: Ma'at extension (4.8.4) |
-| 0x81–0x8F | reserved for Ma'at extensions | `ACK_BAD_COMMAND` |
+| 0xF0 | MAAT_SET_FLUX_ENCODING | **yes**: Ma'at extension (4.8.4) |
+| 0xF1–0xFF | reserved for Ma'at extensions | `ACK_BAD_COMMAND` |
 
 ## 4.3 GET_INFO index 0 (`gw_info`, 32 bytes, unused bytes zero)
 
@@ -58,7 +58,7 @@ Greaseweazle command set, and Greaseweazle hosts must see nothing new there.
 | is_main_firmware | 1 |
 | max_cmd | 22 |
 | sample_freq | **24027428** |
-| hw_model, hw_submodel | Ma'at's assigned model (open-questions.md). Until assigned, 0xFE/0x00. `gw info` then shows "Unknown (0xFE00)" |
+| hw_model, hw_submodel | **9 / 0**, assigned to Ma'at by the Greaseweazle author (open-questions.md, 2) |
 | usb_speed | 0 (full speed) |
 | mcu_id | 0 (not one of the AT32 values Greaseweazle knows) |
 | mcu_mhz | 48 |
@@ -70,7 +70,7 @@ Greaseweazle command set, and Greaseweazle hosts must see nothing new there.
 - **1 (bandwidth stats)**: the minimum and maximum bandwidth seen during the last SOURCE/SINK_BYTES or READ_FLUX,
   as `{bytes, usecs}` pairs, as Greaseweazle defines them. With the packed encoding (4.8), `bytes` counts the bytes
   actually sent, not flux transitions.
-- **0x80 (Ma'at extensions)**: see 4.8.3.
+- **0xF0 (Ma'at extensions)**: see 4.8.3.
 - **7 (current drive)** and **8/9 (drive 0/1)**: `gw_drive_info`. `flags` bit 0 = cylinder known, bit 1 = motor on, bit
   2 = flippy (always 0: Ma'at can't detect flippy modifications). `cyl` = the current cylinder, valid only if bit 0 is
   set. With no drive selected, index 7 → `ACK_NO_UNIT`.
@@ -137,11 +137,15 @@ sends 4–6 bits per transition instead of 8.
   - overflow and overrun handling (5.4).
   Only the bytes on the wire differ.
 
-### 4.8.3 Discovery: GET_INFO index 0x80
+### 4.8.3 Discovery: GET_INFO index 0xF0
 
-A host finds out whether a device is Ma'at, and what it supports, with `GET_INFO` index **0x80**. Greaseweazle
+A host finds out whether a device is Ma'at, and what it supports, with `GET_INFO` index **0xF0**. Greaseweazle
 firmware answers any index it doesn't know with `ACK_BAD_COMMAND` (`floppy.c`, `CMD_GET_INFO`, `default:`), so the
 probe is safe on any Greaseweazle-protocol device. `ACK_BAD_COMMAND` means "no Ma'at extensions".
+
+0xF0–0xFF are Greaseweazle's third-party range, for commands and GET_INFO indexes alike: another third-party firmware
+may answer index 0xF0, or command 0xF0, with something else. A host therefore treats the device as Ma'at only when the
+answer starts with the `MAAT` magic (or `hw_model` is 9, 4.3), and sends Ma'at's extension commands only then.
 
 Response: `0x00, ACK_OKAY`, then 32 bytes, little-endian, unused bytes zero:
 
@@ -159,17 +163,17 @@ Response: `0x00, ACK_OKAY`, then 32 bytes, little-endian, unused bytes zero:
 | 14 | 2 | base | current base; 0 when standard |
 | 16 | 16 | reserved | 0 |
 
-### 4.8.4 MAAT_SET_FLUX_ENCODING (0x80)
+### 4.8.4 MAAT_SET_FLUX_ENCODING (0xF0)
 
-Request: `0x80, len = 6, encoding (u8), width (u8), base (u16)`.
+Request: `0xF0, len = 6, encoding (u8), width (u8), base (u16)`.
 
 | encoding | Meaning | width | base |
 |---|---|---|---|
 | 0 | standard (Greaseweazle, 5.3) | must be 0 | must be 0 |
 | 1 | packed (5.6) | 4, 5 or 6 | 1 … `max_base` |
 
-- Valid → `0x80, ACK_OKAY`. The setting is stored, and GET_INFO 0x80 reports it.
-- Any other `len`, `encoding`, `width` or `base` → `0x80, ACK_BAD_COMMAND`. The setting doesn't change.
+- Valid → `0xF0, ACK_OKAY`. The setting is stored, and GET_INFO 0xF0 reports it.
+- Any other `len`, `encoding`, `width` or `base` → `0xF0, ACK_BAD_COMMAND`. The setting doesn't change.
 - Allowed whatever the bus, unit and motor state: it touches no drive line.
 
 `base` and `width` choose which intervals get a short code: `base` … `base + 2^width − 2` ticks. Anything outside that

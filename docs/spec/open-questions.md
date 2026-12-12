@@ -7,7 +7,8 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
    **Decided:** 0xFEFA:0x0001 (vendor and product ID are definitive).
 2. **Greaseweazle `hw_model` / `hw_submodel`.** A value not used by Greaseweazle (1, 4, 7, 8 are taken), ideally agreed
    with the Greaseweazle author so `gw info` can name the board.
-   *Interim:* 0xFE / 0x00.
+   **Decided:** 9 / 0, assigned by the Greaseweazle author (greaseweazle-firmware issue #21) and named in
+   Greaseweazle's `tools/info.py`.
 3. **USB strings.** Manufacturer ("Aaru"?) and exact product string (it must contain "gw-compat").
    *Interim:* "Aaru" / "Ma'at (gw-compat)".
 4. **Version numbering.** Must be ≥ 0.31 to satisfy Greaseweazle hosts.
@@ -25,11 +26,12 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
     *Interim:* the position is kept per unit; it becomes unknown on RESET, on a bus type change and on an aborted seek.
 10. **NOCLICK_STEP away from cylinder 0.** Not specified.
     *Interim:* seek to cylinder 0 first, then send the outward step.
-11. **Extension numbers.** MAAT_SET_FLUX_ENCODING is command 0x80 and its discovery is GET_INFO index 0x80
-    (04-protocol.md, 4.8). Greaseweazle numbers its commands from 0 upwards (22 today) and its GET_INFO indexes up to
-    10, so 0x80 should stay clear for a long time. But nothing reserves it. Options: ask the Greaseweazle author to
-    reserve 0x80–0x8F for Ma'at, or accept the small risk.
-    *Interim:* 0x80, with 0x81–0x8F reserved for later Ma'at extensions.
+11. **Extension numbers.** The Greaseweazle author reserved **0xF0–0xFF** as third-party command codes and as
+    third-party GET_INFO indexes (greaseweazle-firmware issue #21). The range is final: more room would have to come
+    from an extension command (for example `0xFF, <ext_cmd>`).
+    **Decided:** MAAT_SET_FLUX_ENCODING is command 0xF0 and its discovery is GET_INFO index 0xF0; 0xF1–0xFF are
+    reserved for later Ma'at extensions. Other third-party firmware may give the range other meanings, so a host
+    identifies Ma'at (`hw_model` 9, or the GET_INFO 0xF0 magic) before sending these commands (04-protocol.md, 4.8.3).
 12. **BAUD_CLEAR_COMMS resets the encoding.** Chosen so that `gw` and other hosts, which clear communications on
     open, can never inherit a packed stream (4.8.2). The cost: a host using packed mode must enable it again after
     every clear it sends. The alternative is to reset it only on RESET and USB reset.
@@ -37,7 +39,7 @@ Decisions the maintainer still has to make. Until one is decided, implement the 
 13. **Code widths.** Widths 4, 5 and 6 are specified. 4 bits fits only very narrow ranges (15 interval values); 7 bits
     would cover DD/HD ranges in one code but saves little over the standard byte. Also, whether Ma'at must support
     all three, or only 5 (the one ED needs).
-    *Interim:* 4, 5 and 6 are all required; GET_INFO 0x80 advertises them (`packed_widths` = 0x70).
+    *Interim:* 4, 5 and 6 are all required; GET_INFO 0xF0 advertises them (`packed_widths` = 0x70).
 14. **`max_base`.** 1023 ticks (42.6 µs) covers any MFM, FM or GCR rate Ma'at reads. Whether a larger base is ever
     useful.
     *Interim:* 1023.
