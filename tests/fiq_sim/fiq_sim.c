@@ -22,6 +22,7 @@
 
 #include "flux_encode.h"
 #include "flux_fiq.h"
+#include "gw_protocol.h"
 #include "memory_map.h"
 
 #define SYS_EXIT 1
@@ -196,6 +197,41 @@ static void drain_loop(bool ending)
 {
     for(;;)
     {
+        /* An interval the handler left here comes first (flux_capture.c,
+         * send_packed_deferred). */
+        if(flux_fiq_state.defer_taken != flux_fiq_state.defer_count)
+        {
+            uint32_t slot = flux_fiq_state.defer_taken & (FLUX_DEFER_QUEUE_LEN - 1u);
+
+            if(flux_fiq_state.defer_queue[slot].position == tail &&
+               (int32_t)(flux_fiq_state.index_taken - flux_fiq_state.defer_queue[slot].after_indexes) >= 0)
+            {
+                uint32_t      bits  = flux_fiq_state.defer_queue[slot].bits;
+                uint32_t      value = flux_fiq_state.defer_queue[slot].value;
+                flux_packed_t p;
+
+                flux_packed_init(&p, width, base);
+                p.acc     = bits & 0x00FFFFFFu;
+                p.bits    = bits >> 24;
+                p.escaped = escape_open;
+                stream_len += (uint32_t)flux_packed_escape(&p, stream + stream_len);
+
+                for(; value >= FLUX_SPACE_CHUNK + 4096u; value -= FLUX_SPACE_CHUNK)
+                {
+                    stream[stream_len++] = 0xFF;
+                    stream[stream_len++] = FLUXOP_SPACE;
+                    stream_len += (uint32_t)flux_encode_n28(FLUX_SPACE_CHUNK, stream + stream_len);
+                }
+
+                stream_len += (uint32_t)flux_packed_interval(&p, value, stream + stream_len);
+                escape_open = false;
+                flux_fiq_state.defer_taken++;
+                flux_fiq_state.defer_limit = flux_fiq_state.defer_taken + FLUX_DEFER_QUEUE_LEN;
+
+                continue;
+            }
+        }
+
         if(flux_fiq_state.index_taken != flux_fiq_state.index_count)
         {
             uint32_t slot = flux_fiq_state.index_taken & (FLUX_INDEX_QUEUE_LEN - 1u);
@@ -269,6 +305,9 @@ static void start(uint32_t code_width, uint32_t code_base)
         regs.r11                   = FLUX_PACKED_CONTROL(width, base);
         flux_fiq_state.tail        = BUF;
         flux_fiq_state.after_index = &flux_fiq_state.index_queue[0].after;
+        flux_fiq_state.defer_count = 0;
+        flux_fiq_state.defer_taken = 0;
+        flux_fiq_state.defer_limit = FLUX_DEFER_QUEUE_LEN;
         handler                    = packed_handlers[width - FLUX_PACKED_WIDTH_MIN];
         flux_packed_init(&reference, width, base);
     }
@@ -298,6 +337,14 @@ static void finish(void)
     p.acc     = regs.r10;
     p.bits    = regs.r11 & 0xFFu;
     p.escaped = escape_open;
+
+    if(regs.r11 & FLUX_PACKED_GAP)
+    {
+        uint32_t bits = flux_fiq_state.defer_queue[flux_fiq_state.defer_count & (FLUX_DEFER_QUEUE_LEN - 1u)].bits;
+
+        p.acc  = bits & 0x00FFFFFFu;
+        p.bits = bits >> 24;
+    }
     stream_len += (uint32_t)flux_packed_eos(&p, stream + stream_len);
     expected_len += (uint32_t)flux_packed_eos(&reference, expected + expected_len);
 }
@@ -416,6 +463,35 @@ static void test_random_stream(uint32_t code_width, uint32_t code_base, uint32_t
     compare("random stream", round);
 }
 
+/* A read that starts during the gap a Gotek leaves after a seek: about
+ * 9 ms without flux (three counter wraps), then dense flux with an index
+ * pulse soon after. The long first interval goes to the read loop. */
+static void test_gap_then_flux(uint32_t code_width, uint32_t code_base, uint32_t round)
+{
+    start(code_width, code_base);
+    capture(216768);
+    expect_interval(216768);
+
+    for(uint32_t k = 0; k < 4000; k++)
+    {
+        uint32_t v = base + rng() % (packed ? (1u << width) - 1u : 60u);
+
+        if(k == 500)
+        {
+            index_pulse(3);
+            expect_index(3);
+        }
+
+        capture(v);
+        expect_interval(v);
+
+        if(k % 7 == 0) drain();
+    }
+
+    finish();
+    compare("gap then flux", round);
+}
+
 /* The read loop stops draining: the handler must stop at a block boundary,
  * never reach the read position, and leave a stream that ends cleanly. */
 static void test_overflow(uint32_t code_width, uint32_t code_base, uint32_t round)
@@ -440,7 +516,8 @@ static void test_overflow(uint32_t code_width, uint32_t code_base, uint32_t roun
         else
             capture(v);
 
-        expect_interval(v);
+        /* A full defer queue stops the capture without that interval. */
+        if(flux_fiq_state.ring_full != FLUX_RING_FULL_DEFER) expect_interval(v);
 
         if(++k < 3000) drain();
     }
@@ -474,6 +551,10 @@ void _start(void)
             rng_state = i * 7919u;
             test_overflow(w, 10 + i * 7, round++);
         }
+
+    for(uint32_t w = FLUX_PACKED_WIDTH_MIN; w <= FLUX_PACKED_WIDTH_MAX; w++) test_gap_then_flux(w, 20, round++);
+
+    test_gap_then_flux(0, 20, round++);
 
     /* The standard handler: long items (two bytes, SPACE) at the stop. */
     for(uint32_t i = 1; i < 40; i++)

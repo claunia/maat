@@ -23,11 +23,25 @@
 #define FLUX_STATE_TAIL 172        /* packed encoding: the read loop's position in the buffer */
 #define FLUX_STATE_RACE_COUNT 180  /* standard encoding: count of a transition an index pulse took */
 #define FLUX_STATE_AFTER_INDEX 176 /* packed encoding: where the interval after the last index pulse goes */
+#define FLUX_STATE_DEFER_COUNT 184 /* packed encoding: intervals left to the read loop */
+#define FLUX_STATE_DEFER_TAKEN 188 /* packed encoding: those the read loop has put in the stream */
+#define FLUX_STATE_DEFER_RAW 192   /* packed encoding: scratch for the short deferral path */
+#define FLUX_STATE_DEFER_LIMIT 196 /* packed encoding: defer_taken + FLUX_DEFER_QUEUE_LEN, kept by the read loop */
+#define FLUX_STATE_DEFER_QUEUE 200 /* packed encoding: the intervals themselves, 16 bytes each */
 
 /* Index pulses the handler can record ahead of the read loop. The loop
  * takes them within microseconds; this only has to cover hard-sectored
  * disks, which give a few tens of pulses per revolution. */
 #define FLUX_INDEX_QUEUE_LEN 8 /* power of two */
+
+/* Packed encoding: intervals the handler leaves to the read loop (those it
+ * can't write as a code or a one-byte escape). Damaged or unformatted
+ * areas give many in a row; the loop takes them within microseconds. */
+#define FLUX_DEFER_QUEUE_LEN 64 /* power of two */
+
+/* ring_full: the defer queue was full; the interval that found it so is
+ * not in the stream. */
+#define FLUX_RING_FULL_DEFER 2
 
 /* Standard encoding: the handler stops this many bytes before the read
  * loop's position, and completes the item it is writing (at most 32
@@ -42,6 +56,7 @@
  * hold the code width, 15-24 the base; bit 11 and bits 29-31 are flags
  * (flux_fiq.S). */
 #define FLUX_PACKED_CONTROL(width, base) (((uint32_t)(base) << 15) | ((uint32_t)(width) << 8))
+#define FLUX_PACKED_GAP (1u << 28)      /* a long gap: the next defer_queue entry is prepared, not yet counted */
 #define FLUX_PACKED_DEBOUNCE (1u << 11) /* index_mask is set */
 
 /* index_queue[].after: another index pulse came before the next
@@ -86,6 +101,23 @@ typedef struct
 
     /* Standard encoding only. */
     uint32_t race_count;
+
+    /* Packed encoding only: an interval the handler left to the read
+     * loop, where it goes in the stream and the bits that were waiting
+     * (as in index_queue). The read loop writes the bits, ESC and padding,
+     * then the interval in byte form, after any index pulse queued before
+     * it at the same place. */
+    volatile uint32_t defer_count;
+    volatile uint32_t defer_taken;
+    uint32_t          defer_raw;
+    volatile uint32_t defer_limit;
+    struct
+    {
+        uint8_t *volatile position;
+        volatile uint32_t bits;
+        volatile uint32_t value;
+        volatile uint32_t after_indexes; /* index_count when it was queued */
+    } defer_queue[FLUX_DEFER_QUEUE_LEN];
 } flux_fiq_state_t;
 
 extern flux_fiq_state_t flux_fiq_state;
@@ -105,8 +137,9 @@ void _fiq_packed_5(void);
 void _fiq_packed_6(void);
 
 /* Packed encoding, with the capture stopped: the bits not yet written
- * to the buffer, the earliest in bit 0, and how many there are. */
-uint32_t flux_fiq_packed_bits(uint32_t *count);
+ * to the buffer, the earliest in bit 0, and the control register: its
+ * bottom byte is how many there are; FLUX_PACKED_GAP is one of its flags. */
+uint32_t flux_fiq_packed_bits(uint32_t *control);
 
 /* The handler's write pointer. */
 uint8_t *flux_fiq_head(void);

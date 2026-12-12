@@ -440,7 +440,8 @@ fiq_ring_full:
     .equ P_SLOW, 0x80000000
     .equ P_INDEX, 0x40000000
     .equ P_OFF, 0x20000000
-    .equ P_FLAGS, 0xE0000000
+    .equ P_GAP, 0x10000000                  /* FLUX_PACKED_GAP */
+    .equ P_FLAGS, 0xF0000000
     .equ P_DEBOUNCE, 0x800                  /* index_mask is set: FLUX_PACKED_DEBOUNCE */
     .equ P_STOP_MARGIN, 272
 
@@ -466,36 +467,6 @@ fiq_ring_full:
     orr     r12, r12, #AIC_BIT_TC2
     str     r12, [r13, #AIC_IDCR]
 .Lp_room\@:
-    .endm
-
-/* Slow paths only (the return address is saved): stores the low byte of
- * \reg. Clobbers r12 and lr; r13 is flux_fiq_state afterwards if it was
- * before. */
-    .macro PUT_P reg
-    strb    \reg, [r9], #1
-    tst     r9, #0xFF
-    bleq    fiq_p_block
-    .endm
-
-    .macro PUT_P_CONST value
-    mov     r1, #\value
-    PUT_P   r1
-    .endm
-
-/* Stores \value (not r1) as N28, using r1. */
-    .macro PUT_P_N28 value
-    mov     r1, \value, lsl #1
-    orr     r1, r1, #1
-    PUT_P   r1
-    mov     r1, \value, lsr #6
-    orr     r1, r1, #1
-    PUT_P   r1
-    mov     r1, \value, lsr #13
-    orr     r1, r1, #1
-    PUT_P   r1
-    mov     r1, \value, lsr #20
-    orr     r1, r1, #1
-    PUT_P   r1
     .endm
 
     .macro PACKED_HANDLER w
@@ -534,7 +505,7 @@ _fiq_packed_\w:
      * bytes need no check. Else the slow path. */
     sub     r13, r12, #1
     cmp     r13, #249
-    bhs     fiq_p_slow_capture              /* 0, or 250 and more */
+    bhs     .Lp_long\@                      /* 0, or 250 and more */
     and     r13, r9, #0xFF
     cmp     r13, #0xFC
     bhs     fiq_p_slow_capture
@@ -552,13 +523,65 @@ _fiq_packed_\w:
     strb    r12, [r9], #1
     subs    pc, lr, #4
 
-    /* The first interval after an index pulse: the read loop writes it. */
+    /* 250 ticks or more (a damaged or empty area): the read loop writes
+     * it (FLUX_STATE_DEFER_QUEUE), so that the flux after it, which may be
+     * dense, isn't held up. No registers to save: r10 is free once its
+     * bits are in the entry. Room is checked against defer_limit, which
+     * the read loop keeps. */
+.Lp_long\@:
+    ldr     r13, =flux_fiq_state
+    str     r12, [r13, #FLUX_STATE_DEFER_RAW]
+    ldr     r12, [r13, #FLUX_STATE_DEFER_COUNT]
+    ldr     r13, [r13, #FLUX_STATE_DEFER_LIMIT]
+    cmp     r12, r13
+    beq     fiq_p_defer_full_fast           /* full: stop, without this interval */
+    ldr     r13, =flux_fiq_state
+    orr     r10, r10, r11, lsl #24          /* the bits waiting, and their count */
+    bic     r11, r11, #0xFF
+    add     r12, r12, #1
+    str     r12, [r13, #FLUX_STATE_DEFER_COUNT]
+    sub     r12, r12, #1
+    and     r12, r12, #(FLUX_DEFER_QUEUE_LEN - 1)
+    add     r12, r13, r12, lsl #4
+    str     r9, [r12, #FLUX_STATE_DEFER_QUEUE]
+    str     r10, [r12, #(FLUX_STATE_DEFER_QUEUE + 4)]
+    ldr     r10, [r13, #FLUX_STATE_DEFER_RAW]
+    str     r10, [r12, #(FLUX_STATE_DEFER_QUEUE + 8)]
+    ldr     r10, [r13, #FLUX_STATE_INDEX_COUNT]
+    str     r10, [r12, #(FLUX_STATE_DEFER_QUEUE + 12)]
+    mov     r10, #0
+    subs    pc, lr, #4
+
 .Lp_flagged\@:
+    tst     r11, #P_GAP
+    bne     .Lp_gap_end\@
     tst     r11, #P_OFF
     bne     fiq_p_slow_capture
+
+    /* The first interval after an index pulse: the read loop writes it. */
     ldr     r13, =flux_fiq_state
     ldr     r13, [r13, #FLUX_STATE_AFTER_INDEX]
     str     r12, [r13]
+    bic     r11, r11, #P_FLAGS
+    subs    pc, lr, #4
+
+    /* The end of a long gap: the entry was prepared while there was no
+     * flux (fiq_p_unusual), with the bits waiting, so r10 is free. Only
+     * the interval to finish, and the entry to count. */
+.Lp_gap_end\@:
+    ldr     r13, =flux_fiq_state
+    ldr     r10, [r13, #FLUX_STATE_OFFSET]
+    add     r12, r12, r10                   /* the interval */
+    mov     r10, #0
+    str     r10, [r13, #FLUX_STATE_OFFSET]
+    ldr     r10, [r13, #FLUX_STATE_DEFER_COUNT]
+    add     r10, r10, #1
+    str     r10, [r13, #FLUX_STATE_DEFER_COUNT]
+    sub     r10, r10, #1
+    and     r10, r10, #(FLUX_DEFER_QUEUE_LEN - 1)
+    add     r10, r13, r10, lsl #4
+    str     r12, [r10, #(FLUX_STATE_DEFER_QUEUE + 8)]
+    mov     r10, #0
     bic     r11, r11, #P_FLAGS
     subs    pc, lr, #4
     .endm
@@ -570,11 +593,6 @@ _fiq_packed_\w:
     PACKED_HANDLER 5
     PACKED_HANDLER 6
 
-fiq_p_block:
-    P_BLOCK_CHECK
-    ldr     r13, =flux_fiq_state
-    mov     pc, lr
-
 /* ---- Anything but a plain capture (r12 = the status bits) ---- */
 
 fiq_p_unusual:
@@ -584,11 +602,33 @@ fiq_p_unusual:
     /* A wrap reported together with a capture happened before it (see
      * fiq_unusual). */
     tst     r12, #TC_SR_COVFS
-    ldrne   r0, [r13, #FLUX_STATE_OFFSET]
-    addne   r0, r0, #0x10000
-    strne   r0, [r13, #FLUX_STATE_OFFSET]
-    orrne   r11, r11, #(P_SLOW | P_OFF)
-    tst     r12, #TC_SR_LDRAS
+    beq     41f
+    ldr     r0, [r13, #FLUX_STATE_OFFSET]
+    add     r0, r0, #0x10000
+    str     r0, [r13, #FLUX_STATE_OFFSET]
+
+    /* A long gap starts: there is time now, so prepare the entry its
+     * interval will go in (see .Lp_gap_end), unless one is prepared or the
+     * interval belongs to an index pulse. */
+    tst     r11, #(P_GAP | P_INDEX)
+    bne     40f
+    ldr     r0, [r13, #FLUX_STATE_DEFER_COUNT]
+    ldr     r1, [r13, #FLUX_STATE_DEFER_TAKEN]
+    sub     r1, r0, r1
+    cmp     r1, #FLUX_DEFER_QUEUE_LEN
+    bhs     fiq_p_defer_full
+    and     r0, r0, #(FLUX_DEFER_QUEUE_LEN - 1)
+    add     r0, r13, r0, lsl #4
+    str     r9, [r0, #FLUX_STATE_DEFER_QUEUE]
+    orr     r1, r10, r11, lsl #24
+    str     r1, [r0, #(FLUX_STATE_DEFER_QUEUE + 4)]
+    ldr     r1, [r13, #FLUX_STATE_INDEX_COUNT]
+    str     r1, [r0, #(FLUX_STATE_DEFER_QUEUE + 12)]
+    mov     r10, #0
+    bic     r11, r11, #0xFF
+    orr     r11, r11, #P_GAP
+40: orr     r11, r11, #(P_SLOW | P_OFF)
+41: tst     r12, #TC_SR_LDRAS
     beq     fiq_p_no_capture
 
     tst     r12, #TC_SR_LOVRS
@@ -613,69 +653,74 @@ fiq_p_capture:
 
     /* The first interval after an index pulse: the read loop writes it. */
     tst     r11, #P_INDEX
-    bic     r11, r11, #P_FLAGS
     ldrne   r1, [r13, #FLUX_STATE_AFTER_INDEX]
     strne   r0, [r1]
+    bicne   r11, r11, #P_FLAGS
     bne     fiq_p_restore_return
 
-    /* ESC, then padding. */
-    mov     r1, r11, lsr #8
-    and     r1, r1, #7                      /* width */
-    mov     r12, #1
-    mov     r12, r12, lsl r1
-    sub     r12, r12, #1
-    orr     r10, r10, r12, lsl r11
-    add     r11, r11, r1
-    tst     r11, #8
-    beq     21f
-    PUT_P   r10
-    mov     r10, r10, lsr #8
-    sub     r11, r11, #8
-21: tst     r11, #0xFF
-    beq     22f
-    PUT_P   r10
+    /* The end of a long gap: its entry is prepared (fiq_p_unusual). */
+    tst     r11, #P_GAP
+    bic     r11, r11, #P_FLAGS
+    beq     42f
+    ldr     r1, [r13, #FLUX_STATE_DEFER_COUNT]
+    and     r12, r1, #(FLUX_DEFER_QUEUE_LEN - 1)
+    add     r12, r13, r12, lsl #4
+    str     r0, [r12, #(FLUX_STATE_DEFER_QUEUE + 8)]
+    add     r1, r1, #1
+    str     r1, [r13, #FLUX_STATE_DEFER_COUNT]
+    b       fiq_p_restore_return
+42:
+
+    /* Anything else goes to the read loop (FLUX_STATE_DEFER_QUEUE):
+     * writing ESC, padding and a byte form of up to 7 bytes here would
+     * take longer than a transition at 1 Mbit/s allows, and the long
+     * interval that needs it (the gap after a seek, a damaged area) is
+     * followed by ordinary flux. Queued as an index pulse is: the place,
+     * and the bits waiting; the handler goes on from a byte boundary. */
+    ldr     r1, [r13, #FLUX_STATE_DEFER_COUNT]
+    ldr     r12, [r13, #FLUX_STATE_DEFER_TAKEN]
+    sub     r12, r1, r12
+    cmp     r12, #FLUX_DEFER_QUEUE_LEN
+    bhs     fiq_p_defer_full
+    and     r12, r1, #(FLUX_DEFER_QUEUE_LEN - 1)
+    add     r12, r13, r12, lsl #4
+    str     r9, [r12, #FLUX_STATE_DEFER_QUEUE]
+    orr     lr, r10, r11, lsl #24
+    str     lr, [r12, #(FLUX_STATE_DEFER_QUEUE + 4)]
+    str     r0, [r12, #(FLUX_STATE_DEFER_QUEUE + 8)]
+    ldr     lr, [r13, #FLUX_STATE_INDEX_COUNT]
+    str     lr, [r12, #(FLUX_STATE_DEFER_QUEUE + 12)] /* index pulses before it */
+    add     r1, r1, #1
+    str     r1, [r13, #FLUX_STATE_DEFER_COUNT]
     mov     r10, #0
     bic     r11, r11, #0xFF
-
-    /* The interval, as fiq_emit and fiq_not_one_byte write it. */
-22: cmp     r0, #0
-    moveq   r0, #1                          /* can't happen; the encoding has no 0 */
-    cmp     r0, #250
-    bhs     23f
-    PUT_P   r0
     b       fiq_p_restore_return
 
-23: ldr     r1, =1525
-    cmp     r0, r1
-    bhs     25f
-    sub     r0, r0, #250
-    mov     r1, #250
-24: cmp     r0, #255
-    subhs   r0, r0, #255
-    addhs   r1, r1, #1
-    bhs     24b
-    PUT_P   r1
-    add     r0, r0, #1
-    PUT_P   r0
-    b       fiq_p_restore_return
+    /* The same from the short deferral path, which saved nothing. */
+fiq_p_defer_full_fast:
+    ldr     r13, =flux_fiq_state
+    mov     r12, #FLUX_RING_FULL_DEFER
+    str     r12, [r13, #FLUX_STATE_RING_FULL]
+    mov     r12, #0xFF
+    str     r12, [r8, #TC_IDR]
+    mvn     r13, #0xF00
+    mov     r12, #AIC_BIT_IRQ1
+    orr     r12, r12, #AIC_BIT_TC2
+    str     r12, [r13, #AIC_IDCR]
+    subs    pc, lr, #4
 
-25: ldr     r1, =(SPACE_CHUNK + 4096)
-    cmp     r0, r1
-    blo     26f
-    PUT_P_CONST 255
-    PUT_P_CONST 2
-    PUT_P_CONST 0x01                        /* N28(SPACE_CHUNK) */
-    PUT_P_CONST 0x01
-    PUT_P_CONST 0x01
-    PUT_P_CONST 0x81
-    sub     r0, r0, #SPACE_CHUNK
-    b       25b
-
-26: PUT_P_CONST 255
-    PUT_P_CONST 2
-    sub     r0, r0, #249
-    PUT_P_N28 r0
-    PUT_P_CONST 249
+    /* The read loop is that far behind: stop capturing, as for a full
+     * buffer, without this interval (FLUX_RING_FULL_DEFER). The stream
+     * stays whole up to here. */
+fiq_p_defer_full:
+    mov     r12, #FLUX_RING_FULL_DEFER
+    str     r12, [r13, #FLUX_STATE_RING_FULL]
+    mov     r12, #0xFF
+    str     r12, [r8, #TC_IDR]
+    mvn     r12, #0xF00
+    mov     r1, #AIC_BIT_IRQ1
+    orr     r1, r1, #AIC_BIT_TC2
+    str     r1, [r12, #AIC_IDCR]
 
 fiq_p_restore_return:
     ldr     r13, =flux_fiq_state
@@ -775,7 +820,23 @@ fiq_p_index_status:
     mov     r10, #0
     bic     r11, r11, #0xFF
 
-    tst     lr, #TC_SR_LDRAS
+    /* During a long gap the bits that came before it wait in the prepared
+     * entry: they go with this pulse, and the gap's interval after it. */
+    tst     r11, #P_GAP
+    beq     37f
+    ldr     r0, [r13, #FLUX_STATE_DEFER_COUNT]
+    and     r0, r0, #(FLUX_DEFER_QUEUE_LEN - 1)
+    add     r0, r13, r0, lsl #4
+    ldr     r10, [r0, #(FLUX_STATE_DEFER_QUEUE + 4)]
+    str     r10, [r12, #(FLUX_STATE_INDEX_QUEUE + 8)]
+    mov     r10, #0
+    str     r10, [r0, #(FLUX_STATE_DEFER_QUEUE + 4)]
+    ldr     r10, [r13, #FLUX_STATE_INDEX_COUNT]
+    add     r10, r10, #1
+    str     r10, [r0, #(FLUX_STATE_DEFER_QUEUE + 12)]
+    mov     r10, #0
+
+37: tst     lr, #TC_SR_LDRAS
     beq     34f
     /* The transition: its interval is the one after the pulse. */
     tst     lr, #TC_SR_LOVRS
@@ -785,10 +846,16 @@ fiq_p_index_status:
     ldr     r0, [r12, #(FLUX_STATE_INDEX_QUEUE + 4)]
     str     r0, [r12, #(FLUX_STATE_INDEX_QUEUE + 12)]
     mov     r1, #0                          /* the offset was that interval's */
+    bic     r11, r11, #P_FLAGS              /* a prepared gap entry is dropped: this was its interval */
     b       35f
-34: mov     r0, #0
+
+    /* The next interval comes with the pulse, unless a gap's entry takes
+     * it: then the escape stays open for it. */
+34: tst     r11, #P_GAP
+    mvnne   r0, #0                          /* FLUX_AFTER_ANOTHER_INDEX */
+    moveq   r0, #0
     str     r0, [r12, #(FLUX_STATE_INDEX_QUEUE + 12)]
-    orr     r11, r11, #(P_SLOW | P_INDEX)
+    orreq   r11, r11, #(P_SLOW | P_INDEX)
 35: str     r1, [r13, #FLUX_STATE_OFFSET]
     cmp     r1, #0
     orrne   r11, r11, #(P_SLOW | P_OFF)
@@ -863,8 +930,7 @@ flux_fiq_setup_packed:
     .global flux_fiq_packed_bits
 flux_fiq_packed_bits:
     ENTER_FIQ_MODE MODE_FIQ_MASKED          /* called with capture off */
-    and     r1, r11, #0xFF
-    str     r1, [r0]
+    str     r11, [r0]
     mov     r0, r10
     LEAVE_FIQ_MODE
 
