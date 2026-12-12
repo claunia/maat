@@ -58,8 +58,6 @@ Not tested yet:
 - A real extra-density drive and disk: ED has been read from a Gotek only.
 - Hosts other than Linux and macOS.
 
-The USB product ID and the Greaseweazle hardware model number are provisional. See `docs/spec/open-questions.md`.
-
 ## Extra-density (2.88 MB) disks
 
 ### Why they matter
@@ -179,7 +177,8 @@ Run `maat_test` without arguments for the full list of actions.
 
 ### Things to know
 
-- `gw info` shows the model as "Unknown (0xFE00)" until Ma'at has a model number of its own.
+- Ma'at reports Greaseweazle hardware model 9.0, assigned to it by the Greaseweazle author. `gw` versions that
+  predate that assignment show it as "Unknown (0x0900)".
 - `gw update` does not apply: Ma'at lives in RAM, and a new version is simply uploaded.
 - A read ends with a flux overflow error if the host can't keep up, or if a transition was lost because it came too
   close to the previous one (under about 0.4 µs; real media don't do this). Ma'at reports that instead of delivering
