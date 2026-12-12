@@ -42,6 +42,10 @@ enum gw_cmd
 
 #define GW_MAX_CMD 22u
 
+/* Ma'at extension commands (04-protocol.md, 4.8): above max_cmd on
+ * purpose, which stays 22. 0x81-0x8F are reserved and refused. */
+#define MAAT_CMD_SET_FLUX_ENCODING 0x80u
+
 enum gw_ack
 {
     GW_ACK_OKAY           = 0,
@@ -90,6 +94,34 @@ typedef struct __attribute__((packed))
 } gw_info_t;
 
 _Static_assert(sizeof(gw_info_t) == 32, "gw_info_t must be 32 bytes");
+
+/* ---- Ma'at extensions: GET_INFO index 0x80 (04-protocol.md, 4.8.3) ---- */
+
+#define MAAT_GETINFO_EXTENSIONS 0x80u
+
+#define MAAT_EXT_VERSION 1u
+#define MAAT_EXT_FEATURE_PACKED_FLUX (1u << 0)
+
+/* MAAT_SET_FLUX_ENCODING encoding values (4.8.4). */
+#define MAAT_FLUX_ENCODING_STANDARD 0u
+#define MAAT_FLUX_ENCODING_PACKED 1u
+
+typedef struct __attribute__((packed))
+{
+    uint8_t  magic[4]; /* "MAAT" */
+    uint8_t  ext_version;
+    uint8_t  reserved0;
+    uint16_t features;
+    uint8_t  packed_widths; /* bit n: code width n supported */
+    uint8_t  reserved1;
+    uint16_t max_base;
+    uint8_t  encoding; /* current setting */
+    uint8_t  width;    /* 0 when standard */
+    uint16_t base;     /* 0 when standard */
+    uint8_t  reserved2[16];
+} maat_ext_info_t;
+
+_Static_assert(sizeof(maat_ext_info_t) == 32, "maat_ext_info_t must be 32 bytes");
 
 /* {bytes, usecs} bandwidth stats pair, GET_INFO index 1. */
 typedef struct __attribute__((packed))

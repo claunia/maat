@@ -27,6 +27,16 @@ uint8_t flux_capture_read(const flux_read_args_t *args);
  * tells it apart from a full buffer, where it is 0. */
 uint32_t flux_capture_overruns(void);
 
+/* The stream encoding of the next READ_FLUX (04-protocol.md, 4.8):
+ * width 0 is Greaseweazle's, 4-6 the packed encoding with that code width
+ * and base. flux_capture_set_encoding() doesn't check its arguments. */
+void flux_capture_set_encoding(uint32_t width, uint32_t base);
+void flux_capture_get_encoding(uint32_t *width, uint32_t *base);
+
+/* Back to Greaseweazle's encoding: start-up, USB reset, RESET and
+ * BAUD_CLEAR_COMMS (4.8.2). */
+void flux_capture_reset_encoding(void);
+
 /* Byte accounting for the bandwidth statistics (gw_dispatch.c). */
 void gw_dispatch_bw_account(uint32_t bytes);
 

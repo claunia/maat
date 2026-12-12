@@ -6,6 +6,7 @@
 #include "delay.h"
 #include "floppy.h"
 #include "flux_capture.h"
+#include "flux_encode.h"
 #include "gw_dispatch.h"
 #include "gw_info.h"
 #include "gw_protocol.h"
@@ -107,6 +108,23 @@ static void bw_finish(void)
 
 /* ---- Commands ---- */
 
+/* GET_INFO index 0x80 (04-protocol.md, 4.8.3); the caller zeroed it. */
+static void build_ext_info(maat_ext_info_t *ext)
+{
+    uint32_t width, base;
+
+    flux_capture_get_encoding(&width, &base);
+
+    memcpy(ext->magic, "MAAT", sizeof(ext->magic));
+    ext->ext_version   = MAAT_EXT_VERSION;
+    ext->features      = MAAT_EXT_FEATURE_PACKED_FLUX;
+    ext->packed_widths = (1u << 4) | (1u << 5) | (1u << 6);
+    ext->max_base      = FLUX_PACKED_BASE_MAX;
+    ext->encoding      = (width != 0) ? MAAT_FLUX_ENCODING_PACKED : MAAT_FLUX_ENCODING_STANDARD;
+    ext->width         = (uint8_t)width;
+    ext->base          = (uint16_t)base;
+}
+
 static void cmd_get_info(const gw_frame_t *f)
 {
     uint8_t         info[GW_INFO_SIZE];
@@ -130,6 +148,10 @@ static void cmd_get_info(const gw_frame_t *f)
          * overruns during the last READ_FLUX (flux_capture.h). */
         overruns = flux_capture_overruns();
         memcpy(info + sizeof(bw_min) + sizeof(bw_max), &overruns, sizeof(overruns));
+        break;
+
+    case MAAT_GETINFO_EXTENSIONS:
+        build_ext_info((maat_ext_info_t *)info);
         break;
 
     case GW_GETINFO_CURRENT_DRIVE:
@@ -167,6 +189,35 @@ static void cmd_set_params(const gw_frame_t *f)
 
     /* A host may send only the leading fields. */
     memcpy(floppy_delays(), &f->args[1], count);
+    reply(f->cmd, GW_ACK_OKAY);
+}
+
+/* MAAT_SET_FLUX_ENCODING (04-protocol.md, 4.8.4). */
+static void cmd_set_flux_encoding(const gw_frame_t *f)
+{
+    uint8_t  encoding = f->args[0];
+    uint32_t width    = f->args[1];
+    uint32_t base     = get16(f->args + 2);
+    bool     valid;
+
+    if(f->len != 6)
+        valid = false;
+    else if(encoding == MAAT_FLUX_ENCODING_STANDARD)
+        valid = width == 0 && base == 0;
+    else if(encoding == MAAT_FLUX_ENCODING_PACKED)
+        valid = width >= FLUX_PACKED_WIDTH_MIN && width <= FLUX_PACKED_WIDTH_MAX && base >= 1 &&
+                base <= FLUX_PACKED_BASE_MAX;
+    else
+        valid = false;
+
+    if(!valid)
+    {
+        reply(f->cmd, GW_ACK_BAD_COMMAND);
+
+        return;
+    }
+
+    flux_capture_set_encoding(width, base);
     reply(f->cmd, GW_ACK_OKAY);
 }
 
@@ -431,6 +482,14 @@ void gw_dispatch_process(const gw_frame_t *f)
 {
     last_command_ms = tick_ms_now();
 
+    if(f->cmd == MAAT_CMD_SET_FLUX_ENCODING)
+    {
+        cmd_set_flux_encoding(f);
+        last_command_ms = tick_ms_now();
+
+        return;
+    }
+
     if(f->cmd > GW_MAX_CMD || f->len < lengths[f->cmd].min || f->len > lengths[f->cmd].max)
     {
         /* Unknown, refused (UPDATE, TEST_MODE) or malformed. */
@@ -497,6 +556,7 @@ void gw_dispatch_process(const gw_frame_t *f)
 
     case GW_CMD_RESET:
         floppy_reset();
+        flux_capture_reset_encoding();
         reply(f->cmd, GW_ACK_OKAY);
         break;
 

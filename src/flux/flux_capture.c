@@ -89,6 +89,24 @@ flux_fiq_state_t flux_fiq_state;
 
 static uint32_t last_overruns;
 
+/* 04-protocol.md, 4.8.2: off by default. */
+static uint32_t encoding_width;
+static uint32_t encoding_base;
+
+void flux_capture_set_encoding(uint32_t width, uint32_t base)
+{
+    encoding_width = width;
+    encoding_base  = base;
+}
+
+void flux_capture_get_encoding(uint32_t *width, uint32_t *base)
+{
+    *width = encoding_width;
+    *base  = encoding_base;
+}
+
+void flux_capture_reset_encoding(void) { flux_capture_set_encoding(0, 0); }
+
 uint32_t flux_capture_overruns(void) { return last_overruns; }
 
 void flux_capture_init(void)

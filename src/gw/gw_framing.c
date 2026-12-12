@@ -40,7 +40,7 @@ gw_parse_result_t gw_framing_parse(const uint8_t *buf, uint32_t available, gw_fr
 
     *consumed = len;
 
-    return (cmd > GW_MAX_CMD) ? GW_PARSE_BAD_COMMAND : GW_PARSE_OK;
+    return (cmd > GW_MAX_CMD && cmd != MAAT_CMD_SET_FLUX_ENCODING) ? GW_PARSE_BAD_COMMAND : GW_PARSE_OK;
 }
 
 uint32_t gw_framing_build_response(uint8_t cmd, uint8_t ack, const uint8_t *data, uint8_t data_len, uint8_t *out)

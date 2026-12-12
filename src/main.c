@@ -113,8 +113,10 @@ int main(void)
 
         if(usb_abort_pending())
         {
-            /* BAUD_CLEAR_COMMS or a bus reset: back to idle. */
+            /* BAUD_CLEAR_COMMS or a bus reset: back to idle, and to
+             * Greaseweazle's stream encoding (04-protocol.md, 4.8.2). */
             usb_bulk_flush();
+            flux_capture_reset_encoding();
             stage_len = 0;
             usb_abort_ack();
         }
