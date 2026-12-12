@@ -2,6 +2,7 @@
 #ifndef MAAT_FLUX_ENCODE_H
 #define MAAT_FLUX_ENCODE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -38,5 +39,55 @@ size_t flux_encode_n28(uint32_t n, uint8_t *out);
 
 /* The single end-of-stream byte, 0x00. */
 size_t flux_encode_eos(uint8_t *out);
+
+/*
+ * Packed flux encoding, a Ma'at extension (docs/spec/05-flux-capture.md,
+ * 5.6). Codes of `width` bits, packed least significant bit first: code c
+ * is an interval of base + c ticks, and the all-ones code (ESC) switches
+ * to the byte form above for one item, after zero padding to the next
+ * byte boundary. Index pulses and the end of the stream always go through
+ * an escape.
+ *
+ * The capture interrupt packs in assembly; this is the reference model,
+ * and the firmware uses it to finish a packed stream (the accumulator the
+ * interrupt leaves, then ESC, padding, index pulses and 0x00).
+ *
+ * Every function writes whole bytes only to out and returns how many:
+ * at most FLUX_PACKED_MAX_BYTES.
+ */
+
+#define FLUX_PACKED_WIDTH_MIN 4u
+#define FLUX_PACKED_WIDTH_MAX 6u
+#define FLUX_PACKED_BASE_MAX 1023u
+
+/* Two bytes for a code and its padding, then the 7-byte SPACE form. */
+#define FLUX_PACKED_MAX_BYTES 9u
+
+typedef struct
+{
+    uint32_t acc;     /* bits not yet sent, the earliest in bit 0 */
+    uint32_t bits;    /* how many: 0-7 between calls */
+    uint32_t width;   /* code width w */
+    uint32_t base;    /* interval of code 0, in ticks */
+    bool     escaped; /* an ESC is open: the next item is in byte form */
+} flux_packed_t;
+
+void flux_packed_init(flux_packed_t *p, uint32_t width, uint32_t base);
+
+/* A flux interval: a code if it is in range and no escape is open,
+ * otherwise in byte form (after ESC and padding, unless one is open).
+ * Closes any open escape. */
+size_t flux_packed_interval(flux_packed_t *p, uint32_t v, uint8_t *out);
+
+/* Opens an escape if none is open: ESC, then padding. Index pulses and
+ * SPACE opcodes may follow in byte form; the next interval closes it. */
+size_t flux_packed_escape(flux_packed_t *p, uint8_t *out);
+
+/* An index pulse t ticks after the sample cursor, inside an escape. */
+size_t flux_packed_index(flux_packed_t *p, uint32_t t, uint8_t *out);
+
+/* The end of the stream: ESC and padding unless an escape is open, then
+ * 0x00. */
+size_t flux_packed_eos(flux_packed_t *p, uint8_t *out);
 
 #endif /* MAAT_FLUX_ENCODE_H */

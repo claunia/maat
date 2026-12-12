@@ -32,6 +32,10 @@ maat_add_test(test_flux_decode_roundtrip
     test_flux_decode_roundtrip.c
     ${MAAT_SRC_DIR}/flux/flux_encode.c)
 
+maat_add_test(test_flux_packed
+    test_flux_packed.c
+    ${MAAT_SRC_DIR}/flux/flux_encode.c)
+
 maat_add_test(test_gw_framing
     test_gw_framing.c
     ${MAAT_SRC_DIR}/gw/gw_framing.c)
