@@ -113,7 +113,9 @@ Rules:
   - HD MFM (500 kbit/s): about 0.35–0.48 MB/s sustained to the host.
   - DD MFM (250 kbit/s): about half that.
   - ED MFM (1 Mbit/s): about 1 MB/s, at the edge of full-speed bulk throughput. Overflow is possible on slow hosts or
-    hubs; it must be reported, not hidden.
+    hubs; it must be reported, not hidden. **Measured on Ma'at (2026-12-12):** tracks with text data ran at
+    ~750 k transitions/s and read cleanly; tracks of zero-filled sectors ran at ~890–950 k transitions/s and overflowed
+    every time, against a sustained flux stream of ~725 kB/s. The packed encoding (5.6) is the remedy.
 - With Greaseweazle's encoding at 24 MHz, every interval up to 249 ticks (10.4 µs) is one byte, so FM, MFM and GCR
   streams cost one byte per transition.
 
@@ -121,3 +123,134 @@ Rules:
 
 While a read is running, the drive's motor and select state don't change. Commands other than the `BAUD_CLEAR_COMMS`
 control request can't arrive (no pipelining).
+
+## 5.6 Packed flux encoding (Ma'at extension)
+
+Used only after the host enables it with MAAT_SET_FLUX_ENCODING (04-protocol.md, 4.8), with a code **width** *w* (4, 5
+or 6 bits) and a **base** *B* (ticks). Everything 5.2–5.4 says about *what* is reported still holds: the first
+interval, the sample cursor, index times, long gaps, hard-sector pulses, stop conditions, overflow, overrun. Only the
+bytes change.
+
+### 5.6.1 Bit packing
+
+The stream is a sequence of bits, packed into bytes **least significant bit first**. Byte *k* carries stream bits
+8*k* to 8*k* + 7, and its bit 0 is the earliest. Every *w*-bit code is placed with its least significant bit first.
+
+Encoder model: an accumulator `acc` holding `n` bits. To append code `c`: `acc |= c << n; n += w`; then, while
+`n ≥ 8`, send `acc & 0xFF`, `acc >>= 8`, `n -= 8`.
+
+### 5.6.2 Codes
+
+| Code `c` | Meaning |
+|---|---|
+| 0 … 2^*w* − 2 | a flux interval of **`B + c`** ticks |
+| 2^*w* − 1 (all ones) | **ESC**: an escape (5.6.3) follows |
+
+With *w* = 5 and *B* = 20, for example, codes 0–30 carry intervals of 20–50 ticks, and code 31 is ESC.
+
+### 5.6.3 Escapes
+
+ESC switches to Greaseweazle's byte encoding for one item:
+1. ESC is placed like any code.
+2. **Padding**: zero bits up to the next byte boundary (0–7 bits; none if ESC ended exactly on one). The encoder sends
+   the partial byte.
+3. **Byte mode**, in Greaseweazle's encoding (5.3) exactly:
+   - zero or more opcodes, `0xFF, FLUXOP_INDEX, N28` or `0xFF, FLUXOP_SPACE, N28`;
+   - then exactly **one** of:
+     - a flux interval: 1 byte for 1–249 ticks, 2 bytes for 250–1524;
+     - the interval byte that follows a SPACE, for ≥ 1525 (`0xFF, FLUXOP_SPACE, N28(v − 249)`, then `249`, as 5.3 says);
+     - the end-of-stream byte **0x00**.
+4. After a flux interval, the stream is back in packed mode, starting at the next byte with an empty accumulator.
+   After 0x00, the stream has ended.
+
+Ma'at **MUST** escape:
+- every interval outside `B … B + 2^w − 2`, including those of 0 ticks (encoded as 1, 5.3) and long gaps;
+- every **index pulse**: ESC, then the INDEX opcode with its `t`, then the next flux interval in byte form, **even if
+  that interval is in range**. Index pulses stay "emitted before the next flux interval", as in 5.3. Several index
+  pulses before one interval go in the same escape, in order;
+- the **end of the stream** (5.6.5).
+
+Ma'at **MAY** escape any other interval. Hosts MUST accept it. This leaves the implementation free to fall back to byte
+form, for instance to keep the time-critical path short.
+
+### 5.6.4 Packets
+
+- The stream is still one byte stream on bulk IN, cut into USB packets the same way as the standard stream. Packet
+  boundaries mean nothing: a code, a padding, an opcode or an N28 can be split across two packets.
+- Ma'at sends **only whole bytes**. Bits of an unfinished byte stay in the accumulator until more codes fill it, or an
+  ESC pads it. A host can therefore see the last few transitions late. It never sees them wrong, and it never needs to
+  flush anything.
+- A host MUST NOT look for 0x00 to find the end, as it can with the standard stream: 0x00 is an ordinary byte in
+  packed data. The host has to decode the stream in order (5.6.7).
+
+### 5.6.5 End of stream
+
+- Every read that ends with an end-of-stream byte in 5.2 ends here with: **ESC, padding, 0x00**. That covers ticks or
+  index count reached, `ACK_NO_INDEX`, and `ACK_FLUX_OVERFLOW` for both buffer overflow and capture overrun. Index
+  pulses not yet reported go in that same escape, before the 0x00.
+- Overflow and overrun: as 5.4. Ma'at sends only codes for intervals it can vouch for, then ESC, padding, 0x00.
+- Aborts (`BAUD_CLEAR_COMMS`, USB reset): no end of stream, as 5.2. `BAUD_CLEAR_COMMS` also returns the setting to the
+  standard encoding (04-protocol.md, 4.8.2).
+- Padding bits are always zero. A host SHOULD treat non-zero padding as a protocol error.
+
+### 5.6.6 Choosing *w* and *B* (informative)
+
+- **ED MFM** (1 Mbit/s, intervals of 24 / 36 / 48 ticks plus jitter): *w* = 5, *B* = 20 (range 20–50) gives
+  **0.625 bytes per transition**, so a zero-filled track drops from ~0.95 MB/s to ~0.59 MB/s.
+- **HD MFM** (48 / 72 / 96 ticks): *w* = 6, *B* = 40 (range 40–102): 0.75 bytes per transition. The standard encoding
+  already fits at HD; packing it only adds margin.
+- **DD and slower**: the standard encoding is enough.
+- A host that doesn't know the rate can read a few milliseconds in the standard encoding first. It then picks *B* just
+  under the shortest common interval, and the smallest *w* whose range covers almost all of them. Out-of-range
+  intervals cost an escape (≥ 2 bytes), so a range that misses more than about 1% of intervals loses most of the gain.
+
+### 5.6.7 Decoding (for hosts)
+
+Read bytes **only as codes need them**: a byte loaded early would belong to byte mode.
+
+```
+acc = 0; n = 0
+loop:
+    while n < w: acc |= next_byte() << n; n += 8
+    c = acc & (2^w − 1); acc >>= w; n -= w
+    if c != 2^w − 1: emit flux interval B + c; continue
+    # ESC: the n bits left are padding, and must be zero
+    acc = 0; n = 0
+    loop:                                      # byte mode
+        b = next_byte()
+        if b == 0x00: end of stream
+        if b == 0xFF:
+            op = next_byte(); x = N28 from the next 4 bytes
+            if op == FLUXOP_INDEX: emit index pulse at x; continue
+            if op == FLUXOP_SPACE: emit flux interval x + next_byte(); break
+        elif b < 250: emit flux interval b; break
+        else: emit flux interval 250 + (b − 250) × 255 + next_byte() − 1; break
+```
+
+### 5.6.8 Worked example
+
+*w* = 5, *B* = 20. Events: intervals of 24, 36 and 48 ticks; an index pulse 10 ticks after the cursor; intervals of 30,
+17, 2000 and 25 ticks; end of stream.
+
+```
+04 F2 0F FF 01 15 01 01 01 1E 1F 11 1F FF 02 AF 1B 01 01 F9 E5 03 00
+```
+
+| Bytes | What |
+|---|---|
+| `04` | code 4 (24), and the low 3 bits of code 16 |
+| `F2` | the high 2 bits of code 16 (36), code 28 (48), and the first bit of ESC |
+| `0F` | the other 4 bits of ESC, then 4 padding bits |
+| `FF 01 15 01 01 01` | `FLUXOP_INDEX`, `t` = 10 |
+| `1E` | 30 in byte form: an interval after an index is always in byte form. Back to packed mode |
+| `1F` | ESC (17 is below *B*): 5 bits, then 3 padding bits |
+| `11` | 17 |
+| `1F` | ESC (2000 is above the range), then 3 padding bits |
+| `FF 02 AF 1B 01 01 F9` | `FLUXOP_SPACE` 1751, then 249: 1751 + 249 = 2000 |
+| `E5` | code 5 (25), and the first 3 bits of ESC |
+| `03` | the last 2 bits of ESC, then 6 padding bits |
+| `00` | end of stream |
+
+The 23 bytes are produced and decoded by the reference implementation used to write this section. It also checked
+3,000 random streams, all widths, random bases, long gaps and index pulses, all round-tripping exactly. On ED-like flux
+it measured 0.625 bytes per transition at *w* = 5.
