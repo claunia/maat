@@ -227,15 +227,51 @@ fiq_no_capture:
     tst     r12, #AIC_BIT_IRQ1
     subseq  pc, lr, #4
 
-    /* Index pulse: take the time first. */
+    /* Index pulse: take the time first, then the status again: something
+     * may have happened since the first read. */
     ldr     r12, [r8, #TC_CV]
     ldr     r13, =flux_fiq_state
-    str     r0, [r13, #FLUX_STATE_SAVE_R0]
-    str     r1, [r13, #FLUX_STATE_SAVE_R1]
-    mov     r0, r12
+    stmia   r13, {r0, r1}                   /* FLUX_STATE_SAVE_R0, _R1 */
+    ldr     r0, [r8, #TC_SR]
 
-    /* Status again: something may have happened since the first read. */
-    ldr     r12, [r8, #TC_SR]
+    /* The usual case, as short as it can be: no wrap, no offset, no
+     * debounce. At 1 Mbit/s a Gotek puts a transition right after the
+     * pulse, and the handler must be back for the one after it. The index
+     * queue isn't checked for room: the read loop notices an overwritten
+     * entry. */
+    tst     r0, #(TC_SR_COVFS | TC_SR_LOVRS)
+    cmpeq   r10, #0
+    ldreq   r1, [r13, #FLUX_STATE_INDEX_MASK]
+    cmpeq   r1, #0
+    bne     fiq_index_full
+    tst     r0, #TC_SR_LDRAS
+    ldrne   r12, [r8, #TC_RA]               /* a transition came: the pulse goes there */
+    ldr     r1, [r13, #FLUX_STATE_INDEX_COUNT]
+    and     r0, r1, #(FLUX_INDEX_QUEUE_LEN - 1)
+    add     r1, r1, #1
+    str     r1, [r13, #FLUX_STATE_INDEX_COUNT]
+    add     r0, r13, r0, lsl #4
+    str     r9, [r0, #FLUX_STATE_INDEX_QUEUE]
+    str     r12, [r0, #(FLUX_STATE_INDEX_QUEUE + 4)]
+    mvn     r0, #0xF00
+    mov     r1, #AIC_BIT_IRQ1
+    str     r1, [r0, #AIC_ICCR]             /* the edge detector of a fast-forced source */
+    ldmia   r13, {r0, r1}
+    subseq  pc, lr, #4
+
+    /* That transition: r12 is its interval (r10 is 0). One byte here;
+     * anything longer by fiq_emit. */
+    sub     r13, r12, #1
+    cmp     r13, #249
+    bhs     fiq_emit
+    PUT     r12, fiq_ring_full
+    subs    pc, lr, #4
+
+    /* Everything else, in full. */
+fiq_index_full:
+    mov     r1, r12
+    mov     r12, r0
+    mov     r0, r1
     str     r12, [r13, #FLUX_STATE_SAVE_SR]
     tst     r12, #TC_SR_LDRAS
     bne     4f

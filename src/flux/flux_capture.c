@@ -424,8 +424,8 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
         }
         else if(flux_fiq_state.index_count - flux_fiq_state.index_taken > FLUX_INDEX_QUEUE_LEN)
         {
-            /* The packed handlers don't check the index queue for room:
-             * an entry was overwritten before it was sent. */
+            /* The handlers' short index paths don't check the queue for
+             * room: an entry was overwritten before it was sent. */
             status = GW_ACK_FLUX_OVERFLOW;
         }
         else if(flux_fiq_state.overruns != 0)
