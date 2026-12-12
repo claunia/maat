@@ -36,6 +36,11 @@ Ma'at runs on real hardware and has been checked against known disk images and a
 - With that drive, the drive control behaves as it should: motor on and off with spin-up delay, the command watchdog,
   seeks across the whole disk with recalibration from an unknown position, disk change (latched on eject, cleared by
   the no-click step), write protect, and drive off when the host suspends the USB port.
+- Extra-density (2.88 MB, 1 Mbit/s) disks read completely with the packed encoding: a whole disk served by a Gotek,
+  all 160 tracks on the first attempt, rebuilt into an image byte-identical to the original. See
+  [Extra-density disks](#extra-density-288-mb-disks).
+- The packed encoding loses nothing at the lower rates either: at DD and HD, with a Gotek serving HFE images, the
+  flux read in both encodings matches the images interval for interval (725 334 intervals at DD, 1 465 905 at HD).
 - Greaseweazle's own host tools work with it: `gw info`, `gw bandwidth` and `gw read`.
 - On macOS (Apple Silicon, libusb 1.0.30) the host tools build and work: the board is found in SAM-BA, Ma'at uploads,
   reads a Gotek at DD and returns to SAM-BA. `maat_upload` and `maat_test` must run as root there: macOS's own CDC
@@ -50,10 +55,68 @@ Not tested yet:
 - Board revisions other than the one it was developed on (revision C or later; it has the disk change line).
   Revision B and later are meant to work.
 - 5.25" drives.
-- Data rates above HD (ED, 1 Mbit/s).
+- A real extra-density drive and disk: ED has been read from a Gotek only.
 - Hosts other than Linux and macOS.
 
 The USB product ID and the Greaseweazle hardware model number are provisional. See `docs/spec/open-questions.md`.
+
+## Extra-density (2.88 MB) disks
+
+### Why they matter
+
+The 3.5" extra-density (ED) format holds 2.88 MB: 36 sectors per track, recorded with MFM at 1 Mbit/s on barium
+ferrite disks. It never became common, but some systems relied on it. NeXT fitted 2.88 MB drives to its later
+machines, and IBM fitted them to several PS/2 models. Software, system disks and data for those machines were written
+to ED disks, and some of it may survive nowhere else. If no reader can capture these disks as flux, they can't be
+preserved the way other floppies are: verified against their own recording, and kept with everything that is on them,
+not just the sectors a controller managed to decode.
+
+The official KryoFlux firmware can't read them, so a KryoFlux board has been no help with these disks so far.
+
+### Why it is hard
+
+The limit is the USB link, not the drive or the timer. The board's USB is full speed, which can carry about 1.2 MB/s
+at best; Ma'at sustains about 850 kB/s of flux stream. The Greaseweazle stream format spends one byte on each flux
+transition. At 1 Mbit/s, a track of zero-filled sectors, which is common on a disk that isn't full, has a transition
+every microsecond: about 950 kB/s. The flux buffer then fills in a fraction of a second, and the read fails. Tracks
+holding real data have fewer transitions and fit; empty ones don't.
+
+### How Ma'at reads them: the packed encoding
+
+Ma'at adds an optional stream encoding of its own, specified in `docs/spec/04-protocol.md` (4.8) and
+`docs/spec/05-flux-capture.md` (5.6):
+
+- Each flux interval is sent as a code of 4, 5 or 6 bits, an offset from a base the host chooses. For ED, 5-bit codes
+  from a base of 20 ticks (20–50 ticks, 0.8–2.1 µs) cover the intervals an ED disk produces.
+- Anything outside that range, index pulses and the end of the stream go through an escape to the ordinary
+  Greaseweazle byte form. Nothing is rounded or dropped: the encoding is lossless, and every tick is still reported.
+- It is off until the host asks for it, and it switches off again whenever a host resets the connection. Greaseweazle's
+  own tools never see it, and keep working unchanged.
+
+The capture interrupt writes the codes itself, as fast as it wrote bytes before. Index pulses got special care: at
+1 Mbit/s a disk served by a Gotek puts a flux transition right after each index pulse, so the interrupt has only about
+a microsecond to take both. It hands the work of opening the escape to the read loop instead.
+
+### Results
+
+With a Gotek serving a 2.88 MB image:
+
+| | Greaseweazle encoding | Packed encoding (5-bit codes) |
+|---|---|---|
+| Bytes per flux transition | 1 | 0.625 |
+| Stream needed by an empty track | about 950 kB/s: the read fails | about 590 kB/s |
+| Tracks with data | read correctly | read correctly |
+| Whole disk (160 tracks, 2 revolutions each) | not possible | all tracks on the first attempt, image byte-identical to the original |
+
+To read ED with `maat_test`, turn the packed encoding on before reading (`maat_test ext` shows what the board
+supports):
+
+```bash
+build-tools/maat_test bus 1 select 0 motor 0 1 pack 5 20 seek 40 head 0 read 2 track.txt
+```
+
+The packed encoding is meant for Aaru's KryoFlux support, which will turn it on when it finds Ma'at. Hosts that only
+speak Greaseweazle's encoding, such as `gw`, can read ED tracks that hold data, but not empty ones.
 
 ## Hardware
 
@@ -121,6 +184,8 @@ Run `maat_test` without arguments for the full list of actions.
 - A read ends with a flux overflow error if the host can't keep up, or if a transition was lost because it came too
   close to the previous one (under about 0.4 µs; real media don't do this). Ma'at reports that instead of delivering
   flux it can't vouch for.
+- Extra-density disks need the packed encoding for their empty tracks: see
+  [Extra-density disks](#extra-density-288-mb-disks).
 - If Ma'at stops responding for 3 seconds, the board resets itself into SAM-BA.
 
 ## Checking a board against a known image
