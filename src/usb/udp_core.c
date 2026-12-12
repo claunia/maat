@@ -67,9 +67,28 @@ void udp_csr_clear(unsigned ep, uint32_t bits)
     for(tries = 0; tries < CSR_SYNC_TRIES && (UDP->UDP_CSR[ep] & bits) != 0u; tries++);
 }
 
+/* The flux stream goes through here, 64 bytes at a time: bytes up to a
+ * word boundary, then whole words (one load for four FIFO writes), then
+ * the rest. The FIFO takes the low byte of each write. */
+typedef uint32_t __attribute__((may_alias)) aliased_word_t;
+
 void udp_ep_fill(unsigned ep, const uint8_t *data, uint32_t len)
 {
-    while(len--) UDP->UDP_FDR[ep] = *data++;
+    volatile uint32_t *fdr = &UDP->UDP_FDR[ep];
+
+    for(; len > 0 && ((uintptr_t)data & 3u) != 0; len--) *fdr = *data++;
+
+    for(; len >= 4; len -= 4, data += 4)
+    {
+        uint32_t word = *(const aliased_word_t *)(const void *)data;
+
+        *fdr = word & 0xFFu;
+        *fdr = (word >> 8) & 0xFFu;
+        *fdr = (word >> 16) & 0xFFu;
+        *fdr = word >> 24;
+    }
+
+    while(len--) *fdr = *data++;
 }
 
 void udp_ep_write(unsigned ep, const uint8_t *data, uint32_t len)
