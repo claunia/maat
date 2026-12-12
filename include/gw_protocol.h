@@ -145,8 +145,9 @@ typedef struct __attribute__((packed))
 #define GW_DRIVE_FLAG_MOTOR_ON (1u << 1)
 #define GW_DRIVE_FLAG_FLIPPY (1u << 2) /* always 0: Ma'at can't detect flippy mods */
 
-#define GW_HW_MODEL_UNKNOWN 0xFEu
-#define GW_HW_SUBMODEL_UNKNOWN 0x00u
+/* Assigned to Ma'at by the Greaseweazle author (04-protocol.md, 4.3). */
+#define MAAT_HW_MODEL 9u
+#define MAAT_HW_SUBMODEL 0u
 
 #define MAAT_SAMPLE_FREQ_HZ 24027428u
 #define MAAT_MCU_MHZ 48u

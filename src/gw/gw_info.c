@@ -17,8 +17,8 @@ void gw_info_build_firmware(gw_info_t *info)
     info->is_main_firmware = 1;
     info->max_cmd          = GW_MAX_CMD;
     info->sample_freq      = MAAT_SAMPLE_FREQ_HZ;
-    info->hw_model         = GW_HW_MODEL_UNKNOWN;
-    info->hw_submodel      = GW_HW_SUBMODEL_UNKNOWN;
+    info->hw_model         = MAAT_HW_MODEL;
+    info->hw_submodel      = MAAT_HW_SUBMODEL;
     info->usb_speed        = 0;
     info->mcu_id           = 0;
     info->mcu_mhz          = MAAT_MCU_MHZ;
