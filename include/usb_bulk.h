@@ -14,6 +14,10 @@
 
 void usb_bulk_init(void);
 
+/* From the UDP interrupt, when bulk IN reports a packet sent (TXCOMP):
+ * releases the bank loaded behind it. */
+void usb_bulk_in_irq(void);
+
 /* Moves received packets into the RX buffer and queued bytes into the
  * IN endpoint. Also the firmware's liveness check-in (tc_tick.h). */
 void usb_bulk_poll(void);

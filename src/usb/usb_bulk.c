@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
 #include "usb_bulk.h"
+#include "cpu.h"
 #include "reg_udp.h"
 #include "ring_buffer.h"
 #include "tc_tick.h"
@@ -14,10 +15,10 @@ static uint8_t       tx_storage[USB_BULK_RING_SIZE];
 static ring_buffer_t rx_ring;
 static ring_buffer_t tx_ring;
 
-static uint32_t seen_epoch;   /* usb_config_epoch() the endpoint state below belongs to */
-static uint32_t rx_next_bank; /* bank the next OUT packet is expected in */
-static uint8_t  tx_banks;     /* IN banks holding a packet: 0, 1 or 2 */
-static bool     tx_need_zlp;  /* the last packet was full: a short one must follow */
+static uint32_t         seen_epoch;   /* usb_config_epoch() the endpoint state below belongs to */
+static uint32_t         rx_next_bank; /* bank the next OUT packet is expected in */
+static volatile uint8_t tx_banks;     /* IN banks holding a packet: 0, 1 or 2; the IRQ changes it */
+static bool             tx_need_zlp;  /* the last packet was full: a short one must follow */
 
 void usb_bulk_init(void)
 {
@@ -91,6 +92,11 @@ static uint32_t tx_load(void)
  * one can be written right away into the other bank, but may only be
  * released when TXCOMP reports the first one sent -- TXPKTRDY first,
  * then TXCOMP is cleared.
+ *
+ * The release has to be quick: the host asks for the next packet right
+ * after the first, and a NAK costs it the slot. So TXCOMP also raises the
+ * UDP interrupt (usb_bulk_in_irq), and the code below that looks at
+ * tx_banks runs with IRQ masked.
  */
 static void tx_service_complete(void)
 {
@@ -103,7 +109,9 @@ static void tx_service_complete(void)
     if(tx_banks > 0) tx_banks--;
 }
 
-static void poll_tx(void)
+void usb_bulk_in_irq(void) { tx_service_complete(); }
+
+static void poll_tx_masked(void)
 {
     tx_service_complete();
 
@@ -122,8 +130,18 @@ static void poll_tx(void)
     }
 }
 
+static void poll_tx(void)
+{
+    uint32_t cpsr = cpu_irq_save();
+
+    poll_tx_masked();
+    cpu_irq_restore(cpsr);
+}
+
 uint32_t usb_bulk_tx_direct(const uint8_t *data, uint32_t len)
 {
+    uint32_t cpsr;
+
     if(!usb_is_configured() || seen_epoch != usb_config_epoch()) return 0;
 
     if(!ring_buffer_is_empty(&tx_ring))
@@ -133,9 +151,10 @@ uint32_t usb_bulk_tx_direct(const uint8_t *data, uint32_t len)
         return 0;
     }
 
-    tx_service_complete();
-
     if(len > USB_BULK_MAX_PACKET) len = USB_BULK_MAX_PACKET;
+
+    cpsr = cpu_irq_save();
+    tx_service_complete();
 
     if(tx_banks == 0 && len > 0)
     {
@@ -149,9 +168,11 @@ uint32_t usb_bulk_tx_direct(const uint8_t *data, uint32_t len)
         tx_banks = 2;
     }
     else
-        return 0;
+        len = 0;
 
-    tx_need_zlp = len == USB_BULK_MAX_PACKET;
+    cpu_irq_restore(cpsr);
+
+    if(len != 0) tx_need_zlp = len == USB_BULK_MAX_PACKET;
 
     return len;
 }
@@ -163,10 +184,13 @@ void usb_bulk_poll(void)
     if(seen_epoch != usb_config_epoch())
     {
         /* The endpoints were reset under us. */
+        uint32_t cpsr = cpu_irq_save();
+
         seen_epoch   = usb_config_epoch();
         rx_next_bank = UDP_CSR_RX_DATA_BK0;
         tx_banks     = 0;
         tx_need_zlp  = false;
+        cpu_irq_restore(cpsr);
     }
 
     if(!usb_is_configured()) return;

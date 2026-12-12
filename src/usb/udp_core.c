@@ -9,6 +9,7 @@
 #include "reg_pmc.h"
 #include "reg_udp.h"
 #include "udp_core.h"
+#include "usb_bulk.h"
 #include "usb_control.h"
 #include "usb_descriptors.h"
 
@@ -126,6 +127,7 @@ void udp_set_configured(bool is_configured)
         UDP->UDP_CSR[USB_EP_BULK_IN]  = UDP_CSR_EPEDS | UDP_CSR_EPTYPE_BULK_IN;
         UDP->UDP_CSR[USB_EP_NOTIFY]   = UDP_CSR_EPEDS | UDP_CSR_EPTYPE_INT_IN;
         UDP->UDP_GLB_STAT             = UDP_GLB_STAT_CONFG;
+        UDP->UDP_IER                  = 1u << USB_EP_BULK_IN; /* TXCOMP: usb_bulk_in_irq() */
     }
     else
     {
@@ -133,6 +135,7 @@ void udp_set_configured(bool is_configured)
         UDP->UDP_CSR[USB_EP_BULK_IN]  = 0;
         UDP->UDP_CSR[USB_EP_NOTIFY]   = 0;
         UDP->UDP_GLB_STAT             = UDP_GLB_STAT_FADDEN;
+        UDP->UDP_IDR                  = 1u << USB_EP_BULK_IN;
     }
 
     configured = is_configured;
@@ -199,6 +202,8 @@ static void udp_isr(void)
     }
 
     if(isr & UDP_INT_EP0) usb_control_handle_ep0();
+
+    if(isr & (1u << USB_EP_BULK_IN)) usb_bulk_in_irq();
 }
 
 void udp_core_init(void)

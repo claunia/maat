@@ -28,6 +28,20 @@ static inline void cpu_irq_enable(void) { cpu_cpsr_set_control(cpu_cpsr_get() & 
 static inline void cpu_interrupts_disable(void)
 { cpu_cpsr_set_control(cpu_cpsr_get() | CPU_CPSR_IRQ_MASK | CPU_CPSR_FIQ_MASK); }
 
+/* Masks IRQ and returns the previous state for cpu_irq_restore(): for
+ * short sections that share state with an IRQ handler. */
+static inline uint32_t cpu_irq_save(void)
+{
+    uint32_t cpsr = cpu_cpsr_get();
+
+    cpu_cpsr_set_control(cpsr | CPU_CPSR_IRQ_MASK);
+
+    return cpsr;
+}
+
+static inline void cpu_irq_restore(uint32_t cpsr)
+{ cpu_cpsr_set_control((cpu_cpsr_get() & ~CPU_CPSR_IRQ_MASK) | (cpsr & CPU_CPSR_IRQ_MASK)); }
+
 static inline void cpu_fiq_enable(void) { cpu_cpsr_set_control(cpu_cpsr_get() & ~CPU_CPSR_FIQ_MASK); }
 
 static inline void cpu_fiq_disable(void) { cpu_cpsr_set_control(cpu_cpsr_get() | CPU_CPSR_FIQ_MASK); }
