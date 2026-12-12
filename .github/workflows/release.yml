@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi binutils-arm-none-eabi \
-            libnewlib-arm-none-eabi ninja-build cmake
+            libnewlib-arm-none-eabi ninja-build cmake qemu-user
 
       - name: Build the firmware
         run: |
@@ -42,7 +42,7 @@ jobs:
 
       - name: Run the host tests
         run: |
-          cmake -S tests -B build-tests -G Ninja
+          cmake -S tests -B build-tests -G Ninja -DMAAT_REQUIRE_FIQ_SIM=ON
           cmake --build build-tests
           ctest --test-dir build-tests --output-on-failure
 
