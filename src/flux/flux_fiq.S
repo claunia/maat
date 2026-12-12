@@ -27,7 +27,8 @@
  *   r10  ticks to add to the next interval: 0x10000 for every counter
  *        wrap since the last transition, less any time already sent with
  *        FLUXOP_SPACE before an index pulse (so it can be negative)
- *   r11  the read loop's position in the buffer: never written past
+ *   r11  the stop point: FLUX_STOP_SLACK bytes before the read loop's
+ *        position in the buffer (flux_fiq_set_tail)
  *   r12, r13  scratch
  *
  * /INDEX arrives on the same vector (IRQ1, fast-forced). The handler only
@@ -72,7 +73,9 @@
 /* Stores the low byte of \reg in the flux buffer. The buffer is the
  * 32 KiB below 0x00210000, so stepping off its end sets bit 16: clearing
  * it and setting bit 15 again wraps to the start, and changes nothing
- * otherwise. Reaching the read position means the buffer is full. */
+ * otherwise. r11 is the stop point, FLUX_STOP_SLACK bytes before the read
+ * position: reaching it means the buffer is full. The fast path stores
+ * one-byte items only, so it can stop at once. */
     .macro PUT reg, full
     strb    \reg, [r9], #1
     bic     r9, r9, #0x10000
@@ -81,25 +84,36 @@
     beq     \full
     .endm
 
+/* The same in the slow paths, which have saved lr: reaching the stop
+ * point marks the buffer full (fiq_mark_full) but lets the item being
+ * written finish, so the stream never ends inside one. */
+    .macro PUT_S reg
+    strb    \reg, [r9], #1
+    bic     r9, r9, #0x10000
+    orr     r9, r9, #0x8000
+    cmp     r9, r11
+    bleq    fiq_mark_full
+    .endm
+
 /* Stores \value in four bytes as N28, using r1. */
     .macro PUT_N28 value
     mov     r1, \value, lsl #1
     orr     r1, r1, #1
-    PUT     r1, fiq_ring_full_restore
+    PUT_S   r1
     mov     r1, \value, lsr #6
     orr     r1, r1, #1
-    PUT     r1, fiq_ring_full_restore
+    PUT_S   r1
     mov     r1, \value, lsr #13
     orr     r1, r1, #1
-    PUT     r1, fiq_ring_full_restore
+    PUT_S   r1
     mov     r1, \value, lsr #20
     orr     r1, r1, #1
-    PUT     r1, fiq_ring_full_restore
+    PUT_S   r1
     .endm
 
     .macro PUT_CONST value
     mov     r1, #\value
-    PUT     r1, fiq_ring_full_restore
+    PUT_S   r1
     .endm
 
     .section .text.flux_fiq, "ax"
@@ -159,6 +173,7 @@ fiq_not_one_byte:
     ldr     r13, =flux_fiq_state
     str     r0, [r13, #FLUX_STATE_SAVE_R0]
     str     r1, [r13, #FLUX_STATE_SAVE_R1]
+    str     lr, [r13, #FLUX_STATE_SAVE_LR]
     mov     r0, r12
 
     ldr     r1, =1525
@@ -172,9 +187,9 @@ fiq_not_one_byte:
     subhs   r0, r0, #255
     addhs   r1, r1, #1
     bhs     2b
-    PUT     r1, fiq_ring_full_restore
+    PUT_S   r1
     add     r0, r0, #1
-    PUT     r0, fiq_ring_full_restore
+    PUT_S   r0
     b       fiq_restore_return
 
     /* 1525 and more: FLUXOP_SPACE for all but 249 ticks, then 249. A
@@ -199,6 +214,7 @@ fiq_space:
     PUT_CONST 249
 
 fiq_restore_return:
+    ldr     lr, [r13, #FLUX_STATE_SAVE_LR]
     ldr     r1, [r13, #FLUX_STATE_SAVE_R1]
     ldr     r0, [r13, #FLUX_STATE_SAVE_R0]
     subs    pc, lr, #4
@@ -285,6 +301,23 @@ fiq_no_capture:
     tst     r12, #TC_SR_LDRAS
     subseq  pc, lr, #4
     b       fiq_capture_unusual
+
+/* ---- The stop point, reached in the middle of an item ----
+ * Called with bl from PUT_S (r13 = flux_fiq_state): stops the capture as
+ * fiq_ring_full does, then returns so the item is completed. r11 becomes
+ * an address the write pointer never reaches. Clobbers r12. */
+
+fiq_mark_full:
+    mov     r11, #1
+    str     r11, [r13, #FLUX_STATE_RING_FULL]
+    mov     r11, #0xFF
+    str     r11, [r8, #TC_IDR]
+    mvn     r12, #0xF00
+    mov     r11, #AIC_BIT_IRQ1
+    orr     r11, r11, #AIC_BIT_TC2
+    str     r11, [r12, #AIC_IDCR]
+    mov     r11, #1
+    mov     pc, lr
 
 /* ---- The buffer is full: stop capturing (05-flux-capture.md, 5.4) ---- */
 

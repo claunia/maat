@@ -160,6 +160,7 @@ static void capture_start(const flux_read_args_t *args, bool packed)
     else
     {
         flux_fiq_setup(FLUX_BUF);
+        flux_fiq_set_tail(flux_fiq_stop_point(FLUX_BUF, FLUX_BUF, FLUX_BUF_SIZE));
         vectors_set_fiq(_fiq_handler);
     }
 
@@ -297,10 +298,6 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
         head      = flux_fiq_head();
         available = (uint32_t)(head - tail) & (FLUX_BUF_SIZE - 1u);
 
-        /* The packed handlers stop before the buffer is full, so equal
-         * always means empty for them. */
-        if(available == 0 && flux_fiq_state.ring_full && !packed) available = FLUX_BUF_SIZE;
-
         for(;;)
         {
             uint32_t chunk = (uint32_t)(FLUX_BUF + FLUX_BUF_SIZE - tail);
@@ -338,12 +335,12 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
             if(tail == FLUX_BUF + FLUX_BUF_SIZE) tail = FLUX_BUF;
 
-            /* Once the ring is full nothing more is written, and "tail
-             * equals head" must keep meaning full until it is empty. */
+            /* Both handlers stop short of the read position, so "tail
+             * equals head" always means empty. */
             if(packed)
                 flux_fiq_state.tail = tail;
             else if(!flux_fiq_state.ring_full)
-                flux_fiq_set_tail(tail);
+                flux_fiq_set_tail(flux_fiq_stop_point(tail, FLUX_BUF, FLUX_BUF_SIZE));
 
             gw_dispatch_bw_account(sent);
         }

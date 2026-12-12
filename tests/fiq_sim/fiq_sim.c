@@ -215,8 +215,8 @@ static void drain(void)
 
     if(packed)
         flux_fiq_state.tail = tail;
-    else
-        regs.r11 = (uint32_t)tail;
+    else if(!flux_fiq_state.ring_full)
+        regs.r11 = (uint32_t)flux_fiq_stop_point(tail, BUF, FLUX_BUF_SIZE);
 }
 
 static void start(uint32_t code_width, uint32_t code_base)
@@ -245,7 +245,7 @@ static void start(uint32_t code_width, uint32_t code_base)
     }
     else
     {
-        regs.r11 = (uint32_t)BUF;
+        regs.r11 = (uint32_t)flux_fiq_stop_point(BUF, BUF, FLUX_BUF_SIZE);
         handler  = _fiq_handler;
     }
 }
@@ -410,7 +410,7 @@ static void test_overflow(uint32_t code_width, uint32_t code_base, uint32_t roun
 
     while(!flux_fiq_state.ring_full)
     {
-        uint32_t v = rng() % 9 == 0 ? 250 + rng() % 3000 : base + rng() % ((1u << width) - 1u);
+        uint32_t v = rng() % 9 == 0 ? 250 + rng() % 3000 : base + rng() % (packed ? (1u << width) - 1u : 60u);
 
         if(rng() % 500 == 0 && flux_fiq_state.index_count - flux_fiq_state.index_taken < 4)
         {
@@ -457,6 +457,13 @@ void _start(void)
             rng_state = i * 7919u;
             test_overflow(w, 10 + i * 7, round++);
         }
+
+    /* The standard handler: long items (two bytes, SPACE) at the stop. */
+    for(uint32_t i = 1; i < 40; i++)
+    {
+        rng_state = i * 104729u;
+        test_overflow(0, 1 + i * 5, round++);
+    }
 
     put(failures ? "FAILED: " : "ok: ");
     put_number(round);

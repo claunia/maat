@@ -27,6 +27,11 @@
  * disks, which give a few tens of pulses per revolution. */
 #define FLUX_INDEX_QUEUE_LEN 8 /* power of two */
 
+/* Standard encoding: the handler stops this many bytes before the read
+ * loop's position, and completes the item it is writing (at most 32
+ * SPACE opcodes and an interval: 199 bytes). */
+#define FLUX_STOP_SLACK 256
+
 /* Longest cursor advance in one FLUXOP_SPACE; far below the 28-bit limit. */
 #define FLUX_SPACE_CHUNK 0x08000000
 
@@ -90,9 +95,13 @@ uint32_t flux_fiq_packed_bits(uint32_t *count);
 uint8_t *flux_fiq_head(void);
 
 /* Tells the handler how far the read loop has got: it stops capturing
- * rather than write past this point. Standard encoding only: the packed
- * handlers read flux_fiq_state.tail. */
+ * FLUX_STOP_SLACK bytes before this point. Standard encoding only: the
+ * packed handlers read flux_fiq_state.tail. */
 void flux_fiq_set_tail(uint8_t *tail);
+
+/* The stop point flux_fiq_set_tail() gives the standard handler. */
+static inline uint8_t *flux_fiq_stop_point(uint8_t *tail, uint8_t *buffer, uint32_t size)
+{ return buffer + ((uint32_t)(tail - buffer - FLUX_STOP_SLACK) & (size - 1u)); }
 
 #endif /* __ASSEMBLER__ */
 
