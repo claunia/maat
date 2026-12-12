@@ -125,6 +125,10 @@ cmake --build build-tools
 ## Testing
 
 - Code that doesn't depend on the hardware (encoders, protocol parsing, ring buffers) gets host-side unit tests.
+- `tests/fiq_sim/` runs the flux capture handlers (`src/flux/flux_fiq.S`) themselves under `qemu-arm`, with simulated
+  timer and interrupt controller registers, and compares their stream with the reference encoder. It is built when
+  `arm-none-eabi-gcc` and `qemu-arm` are installed; CI requires it (`-DMAAT_REQUIRE_FIQ_SIM=ON`). Run it after any
+  change to the handlers.
 - Hardware testing is done by the maintainer on real boards. Agents do not flash, upload to or reset hardware unless
   asked to.
 - The reference for correct flux capture is the Gotek fixture set in Aaru's test corpus: dumps of HFE images whose
