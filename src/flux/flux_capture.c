@@ -16,6 +16,7 @@
 #include "reg_pio.h"
 #include "reg_pmc.h"
 #include "reg_tc.h"
+#include "tc_tick.h"
 #include "udp_core.h"
 #include "usb_bulk.h"
 #include "usb_descriptors.h"
@@ -263,6 +264,8 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
     uint8_t  eos         = 0;
     bool     packed      = encoding_width != 0;
 
+    uint32_t serviced_ms = tick_ms_now() - 1u;
+
     capture_start(args, packed);
 
     for(;;)
@@ -271,8 +274,15 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
         uint32_t available;
         uint16_t count;
 
-        usb_bulk_poll();
-        led_status_update();
+        /* Housekeeping once a millisecond: the stream itself goes through
+         * usb_bulk_tx_direct(), which services the IN endpoint on its own,
+         * and every pass counts at ED rates. */
+        if(tick_ms_now() != serviced_ms)
+        {
+            serviced_ms = tick_ms_now();
+            usb_bulk_poll();
+            led_status_update();
+        }
 
         if(!usb_is_configured() || usb_abort_pending())
         {
