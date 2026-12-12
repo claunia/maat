@@ -19,6 +19,7 @@
 #include "udp_core.h"
 #include "usb_bulk.h"
 #include "usb_descriptors.h"
+#include "vectors.h"
 
 /*
  * READ_FLUX (docs/spec/05-flux-capture.md).
@@ -32,6 +33,12 @@
  * /INDEX is IRQ1, edge-triggered and forced to the same FIQ, which takes
  * the running count as the time since the last transition and queues the
  * pulse; this file writes it into the stream at the right point.
+ *
+ * With the packed encoding (05-flux-capture.md, 5.6) one of the
+ * _fiq_packed_N handlers writes codes instead, and checks the buffer
+ * against flux_fiq_state.tail once every 256 bytes. An index pulse then
+ * waits for the escape the next capture opens; if none comes, the end of
+ * the stream opens it (send_packed_end).
  *
  * This file starts and stops the capture, copies the buffer to bulk IN
  * and applies the stop conditions. Their timing comes from the delay
@@ -73,6 +80,9 @@ _Static_assert(offsetof(flux_fiq_state_t, save_r1) == FLUX_STATE_SAVE_R1, "flux_
 _Static_assert(offsetof(flux_fiq_state_t, save_sr) == FLUX_STATE_SAVE_SR, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, index_taken) == FLUX_STATE_INDEX_TAKEN, "flux_fiq.h offsets");
 _Static_assert(offsetof(flux_fiq_state_t, index_queue) == FLUX_STATE_INDEX_QUEUE, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, offset) == FLUX_STATE_OFFSET, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, tail) == FLUX_STATE_TAIL, "flux_fiq.h offsets");
+_Static_assert(offsetof(flux_fiq_state_t, save_lr) == FLUX_STATE_SAVE_LR, "flux_fiq.h offsets");
 _Static_assert(sizeof(flux_fiq_state.index_queue[0]) == 8, "flux_fiq.S indexes the queue in steps of 8");
 
 #define FLUX_BUF ((uint8_t *)FLUX_BUF_START)
@@ -128,7 +138,7 @@ void flux_capture_init(void)
     AIC->AIC_FFER              = CAPTURE_SOURCES;
 }
 
-static void capture_start(const flux_read_args_t *args)
+static void capture_start(const flux_read_args_t *args, bool packed)
 {
     flux_fiq_state.index_count  = 0;
     flux_fiq_state.overruns     = 0;
@@ -137,7 +147,20 @@ static void capture_start(const flux_read_args_t *args)
     flux_fiq_state.index_masked = 0;
     flux_fiq_state.index_taken  = 0;
 
-    flux_fiq_setup(FLUX_BUF);
+    if(packed)
+    {
+        static void (*const handlers[])(void) = {_fiq_packed_4, _fiq_packed_5, _fiq_packed_6};
+
+        flux_fiq_state.offset = 0;
+        flux_fiq_state.tail   = FLUX_BUF;
+        flux_fiq_setup_packed(FLUX_BUF, FLUX_PACKED_CONTROL(encoding_width, encoding_base));
+        vectors_set_fiq(handlers[encoding_width - FLUX_PACKED_WIDTH_MIN]);
+    }
+    else
+    {
+        flux_fiq_setup(FLUX_BUF);
+        vectors_set_fiq(_fiq_handler);
+    }
 
 #ifdef MAAT_TEST_CAPTURE_GAP_MS
     TC2->TC_CMR = TC_CMR_TCCLKS_MCK2; /* no captures yet */
@@ -194,6 +217,38 @@ static bool send_index(uint32_t ticks)
     return usb_bulk_tx_write(op, sizeof(op));
 }
 
+/* Packed encoding: the end of the stream (05-flux-capture.md, 5.6.5).
+ * Index pulses still queued are those whose escape no capture came to
+ * open: it goes first, then them, then 0x00. False if the host went away
+ * or aborted. */
+static bool send_packed_end(void)
+{
+    flux_packed_t p;
+    uint8_t       out[FLUX_PACKED_MAX_BYTES];
+    size_t        len;
+
+    flux_packed_init(&p, encoding_width, encoding_base);
+    p.acc = flux_fiq_packed_bits(&p.bits);
+
+    if(flux_fiq_state.index_taken != flux_fiq_state.index_count)
+    {
+        len = flux_packed_escape(&p, out);
+
+        if(!usb_bulk_tx_write(out, len)) return false;
+
+        for(; flux_fiq_state.index_taken != flux_fiq_state.index_count; flux_fiq_state.index_taken++)
+        {
+            uint32_t slot = flux_fiq_state.index_taken & (FLUX_INDEX_QUEUE_LEN - 1u);
+
+            if(!send_index(flux_fiq_state.index_queue[slot].ticks)) return false;
+        }
+    }
+
+    len = flux_packed_eos(&p, out);
+
+    return usb_bulk_tx_write(out, len);
+}
+
 uint8_t flux_capture_read(const flux_read_args_t *args)
 {
     uint8_t *tail        = FLUX_BUF;
@@ -206,8 +261,9 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
     bool     mask_timing = false;
     uint16_t last_count  = (uint16_t)TC0->TC_CV;
     uint8_t  eos         = 0;
+    bool     packed      = encoding_width != 0;
 
-    capture_start(args);
+    capture_start(args, packed);
 
     for(;;)
     {
@@ -231,7 +287,9 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
         head      = flux_fiq_head();
         available = (uint32_t)(head - tail) & (FLUX_BUF_SIZE - 1u);
 
-        if(available == 0 && flux_fiq_state.ring_full) available = FLUX_BUF_SIZE;
+        /* The packed handlers stop before the buffer is full, so equal
+         * always means empty for them. */
+        if(available == 0 && flux_fiq_state.ring_full && !packed) available = FLUX_BUF_SIZE;
 
         for(;;)
         {
@@ -272,14 +330,19 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
             /* Once the ring is full nothing more is written, and "tail
              * equals head" must keep meaning full until it is empty. */
-            if(!flux_fiq_state.ring_full) flux_fiq_set_tail(tail);
+            if(packed)
+                flux_fiq_state.tail = tail;
+            else if(!flux_fiq_state.ring_full)
+                flux_fiq_set_tail(tail);
 
             gw_dispatch_bw_account(sent);
         }
 
         if(!capturing)
         {
-            if(available == 0 && flux_fiq_state.index_taken == flux_fiq_state.index_count) break;
+            /* Packed: index pulses left at this point wait for an escape
+             * that send_packed_end() writes. */
+            if(available == 0 && (packed || flux_fiq_state.index_taken == flux_fiq_state.index_count)) break;
 
             continue;
         }
@@ -358,7 +421,10 @@ uint8_t flux_capture_read(const flux_read_args_t *args)
 
     last_overruns = flux_fiq_state.overruns;
 
-    (void)usb_bulk_tx_write(&eos, 1);
+    if(packed)
+        (void)send_packed_end();
+    else
+        (void)usb_bulk_tx_write(&eos, 1);
 
     return status;
 }

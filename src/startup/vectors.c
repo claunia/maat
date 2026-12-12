@@ -54,12 +54,18 @@ void vectors_install(void)
 
     while(src < vectors_template_end) *dst++ = *src++;
 
-    /* The FIQ vector branches straight to the flux capture handler: two
-     * cycles less per flux transition than loading the address from the
-     * table. The CPU executes it at address 0x1C, so the offset is
-     * relative to that, not to where the word is written. */
-    SRAM_BASE[FIQ_VECTOR / 4] =
-        ARM_BRANCH | ((((uint32_t)(uintptr_t)_fiq_handler - FIQ_VECTOR - ARM_PC_AHEAD) >> 2) & 0x00FFFFFFu);
+    vectors_set_fiq(_fiq_handler);
 
     if(!sram_is_remapped()) MC_RCR = MC_RCR_RCB;
+}
+
+/* The FIQ vector branches straight to the handler: two cycles less per
+ * flux transition than loading the address from the table. The CPU
+ * executes it at address 0x1C, so the offset is relative to that, not to
+ * where the word is written. The core has no cache: the next FIQ sees the
+ * new instruction. */
+void vectors_set_fiq(void (*handler)(void))
+{
+    SRAM_BASE[FIQ_VECTOR / 4] =
+        ARM_BRANCH | ((((uint32_t)(uintptr_t)handler - FIQ_VECTOR - ARM_PC_AHEAD) >> 2) & 0x00FFFFFFu);
 }

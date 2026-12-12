@@ -4,4 +4,7 @@
 
 void vectors_install(void);
 
+/* Points the FIQ vector at `handler`. Call with the FIQ masked. */
+void vectors_set_fiq(void (*handler)(void));
+
 #endif /* MAAT_VECTORS_H */

@@ -306,6 +306,343 @@ fiq_ring_full:
 
     .ltorg
 
+/* ==== Packed encoding (docs/spec/05-flux-capture.md, 5.6) ====
+ *
+ * The same capture, but the stream is written in codes of `width` bits:
+ * code c is an interval of base + c ticks, and the all-ones code (ESC)
+ * switches to the byte form above for one item, after zero padding to the
+ * next byte boundary. One handler per width (4, 5, 6), so the width is an
+ * immediate on the fast path; capture_start points the FIQ vector at the
+ * right one. The registers change meaning:
+ *
+ *   r8   address of timer/counter 2 (as above)
+ *   r9   write pointer into the flux buffer (as above)
+ *   r10  bits not yet written, the earliest in bit 0
+ *   r11  control (FLUX_PACKED_CONTROL): bits 0-7 how many bits r10
+ *        holds, 8-14 the width, 15-24 the base, 31 P_SLOW
+ *   r12, r13  scratch
+ *
+ * "r11, lsr #15" is the base, plus 0x10000 when P_SLOW is set: then no
+ * 16-bit count gives a code, and the capture takes the slow path. P_SLOW
+ * is set while flux_fiq_state.offset (what r10 held above: ticks to add
+ * to the next interval) may be non-zero, and after an index pulse, whose
+ * escape the next interval opens. The bottom byte of r11 is the bit count,
+ * which is all a register-specified shift uses.
+ *
+ * The buffer is checked every 256 bytes instead of at every byte: when a
+ * write reaches a 256-byte boundary, the pointer wraps if it has to, and
+ * the capture stops unless the next block, plus P_STOP_MARGIN, is free.
+ * The item being written is completed first (at most 9 bytes), so the
+ * stream never ends inside an item, and the write pointer never catches
+ * up with the read loop: equal means empty.
+ *
+ * Fast path: 19 cycles without a byte to store, 25 with one (counted from
+ * the ARM7TDMI timings, entry not included). The standard path above is
+ * 23. At width 5, 5 codes in 8 store a byte: 22.75 on average.
+ *
+ * An index pulse doesn't write anything: it queues itself at the place its
+ * escape will end, which is known (ESC and padding take 1 byte if the bits
+ * waiting and the ESC fit in 8, else 2), and sets P_SLOW. The next capture
+ * writes the escape, which the read loop's index opcodes then follow. If
+ * no capture comes, the read loop writes the escape at the end of the
+ * stream. Every slow-path capture opens an escape: the spec allows any
+ * interval to be escaped, and the slow path stays short.
+ */
+
+    .equ P_SLOW, 0x80000000
+    .equ P_STOP_MARGIN, 272
+
+/* After a byte that reached a 256-byte boundary: wraps the write pointer
+ * and stops the capture if the read loop is too close. Clobbers r12 and
+ * r13. */
+    .macro P_BLOCK_CHECK
+    cmp     r9, #FLUX_BUF_END
+    moveq   r9, #FLUX_BUF_START
+    ldr     r13, =flux_fiq_state
+    ldr     r12, [r13, #FLUX_STATE_TAIL]
+    sub     r12, r12, r9
+    mov     r12, r12, lsl #17               /* free bytes, modulo 32 KiB... */
+    sub     r12, r12, #(1 << 17)            /* ...less 1, so that 0 (empty) is the largest */
+    cmp     r12, #(P_STOP_MARGIN << 17)
+    bhs     .Lp_room\@
+    mov     r12, #1
+    str     r12, [r13, #FLUX_STATE_RING_FULL]
+    mov     r12, #0xFF
+    str     r12, [r8, #TC_IDR]
+    mvn     r13, #0xF00                     /* AIC_NEAR */
+    mov     r12, #AIC_BIT_IRQ1
+    orr     r12, r12, #AIC_BIT_TC2
+    str     r12, [r13, #AIC_IDCR]
+.Lp_room\@:
+    .endm
+
+/* Slow path only (the return address is saved): stores the low byte of
+ * \reg. Clobbers r12 and lr; r13 is flux_fiq_state afterwards if it was
+ * before. */
+    .macro PUT_P reg
+    strb    \reg, [r9], #1
+    tst     r9, #0xFF
+    bleq    fiq_p_block
+    .endm
+
+    .macro PUT_P_CONST value
+    mov     r1, #\value
+    PUT_P   r1
+    .endm
+
+/* Stores \value (not r1) as N28, using r1. */
+    .macro PUT_P_N28 value
+    mov     r1, \value, lsl #1
+    orr     r1, r1, #1
+    PUT_P   r1
+    mov     r1, \value, lsr #6
+    orr     r1, r1, #1
+    PUT_P   r1
+    mov     r1, \value, lsr #13
+    orr     r1, r1, #1
+    PUT_P   r1
+    mov     r1, \value, lsr #20
+    orr     r1, r1, #1
+    PUT_P   r1
+    .endm
+
+    .macro PACKED_HANDLER w
+    .global _fiq_packed_\w
+_fiq_packed_\w:
+    ldr     r12, [r8, #TC_SR]               /* reading it clears it */
+    and     r12, r12, #(TC_SR_LDRAS | TC_SR_COVFS | TC_SR_LOVRS)
+    cmp     r12, #TC_SR_LDRAS
+    bne     fiq_p_unusual                   /* anything but a plain capture */
+
+    ldr     r12, [r8, #TC_RA]
+    sub     r12, r12, r11, lsr #15          /* the code, if it is one */
+    cmp     r12, #((1 << \w) - 1)
+    bhs     fiq_p_out_of_range              /* out of range, ESC or P_SLOW */
+
+    orr     r10, r10, r12, lsl r11
+    add     r11, r11, #\w
+    tst     r11, #8                         /* 8 bits or more (at most 13) */
+    subseq  pc, lr, #4
+
+    strb    r10, [r9], #1
+    mov     r10, r10, lsr #8
+    sub     r11, r11, #8
+    tst     r9, #0xFF
+    subsne  pc, lr, #4
+    P_BLOCK_CHECK
+    subs    pc, lr, #4
+    .endm
+
+    .section .text.flux_fiq_packed, "ax"
+    .align 4
+
+    PACKED_HANDLER 4
+    PACKED_HANDLER 5
+    PACKED_HANDLER 6
+
+fiq_p_block:
+    P_BLOCK_CHECK
+    ldr     r13, =flux_fiq_state
+    mov     pc, lr
+
+/* ---- Anything but a plain capture (r12 = the status bits) ---- */
+
+fiq_p_unusual:
+    ldr     r13, =flux_fiq_state
+    str     r0, [r13, #FLUX_STATE_SAVE_R0]
+    str     r1, [r13, #FLUX_STATE_SAVE_R1]
+    str     lr, [r13, #FLUX_STATE_SAVE_LR]
+
+    /* A wrap reported together with a capture happened before it (see
+     * fiq_unusual). */
+    tst     r12, #TC_SR_COVFS
+    ldrne   r0, [r13, #FLUX_STATE_OFFSET]
+    addne   r0, r0, #0x10000
+    strne   r0, [r13, #FLUX_STATE_OFFSET]
+    orrne   r11, r11, #P_SLOW
+    tst     r12, #TC_SR_LDRAS
+    beq     fiq_p_no_capture
+
+fiq_p_capture_unusual:                      /* r12 = status, r13 = flux_fiq_state */
+    tst     r12, #TC_SR_LOVRS
+    ldrne   r0, [r13, #FLUX_STATE_OVERRUNS]
+    addne   r0, r0, #1
+    strne   r0, [r13, #FLUX_STATE_OVERRUNS]
+    ldr     r12, [r8, #TC_RA]
+    b       fiq_p_capture
+
+fiq_p_out_of_range:
+    add     r12, r12, r11, lsr #15          /* back to the count */
+    ldr     r13, =flux_fiq_state
+    str     r0, [r13, #FLUX_STATE_SAVE_R0]
+    str     r1, [r13, #FLUX_STATE_SAVE_R1]
+    str     lr, [r13, #FLUX_STATE_SAVE_LR]
+
+/* ---- A capture in byte form (r12 = the count, r13 = flux_fiq_state) ---- */
+
+fiq_p_capture:
+    ldr     r0, [r13, #FLUX_STATE_OFFSET]
+    add     r0, r0, r12                     /* the interval */
+    mov     r1, #0
+    str     r1, [r13, #FLUX_STATE_OFFSET]
+    bic     r11, r11, #P_SLOW
+
+    /* ESC, then padding. */
+    mov     r1, r11, lsr #8
+    and     r1, r1, #0x7F                   /* width */
+    mov     r12, #1
+    mov     r12, r12, lsl r1
+    sub     r12, r12, #1
+    orr     r10, r10, r12, lsl r11
+    add     r11, r11, r1
+    tst     r11, #8
+    beq     21f
+    PUT_P   r10
+    mov     r10, r10, lsr #8
+    sub     r11, r11, #8
+21: tst     r11, #0xFF
+    beq     22f
+    PUT_P   r10
+    mov     r10, #0
+    bic     r11, r11, #0xFF
+
+    /* The interval, as fiq_emit and fiq_not_one_byte write it. */
+22: cmp     r0, #0
+    moveq   r0, #1                          /* can't happen; the encoding has no 0 */
+    cmp     r0, #250
+    bhs     23f
+    PUT_P   r0
+    b       fiq_p_restore_return
+
+23: ldr     r1, =1525
+    cmp     r0, r1
+    bhs     25f
+    sub     r0, r0, #250
+    mov     r1, #250
+24: cmp     r0, #255
+    subhs   r0, r0, #255
+    addhs   r1, r1, #1
+    bhs     24b
+    PUT_P   r1
+    add     r0, r0, #1
+    PUT_P   r0
+    b       fiq_p_restore_return
+
+25: ldr     r1, =(SPACE_CHUNK + 4096)
+    cmp     r0, r1
+    blo     26f
+    PUT_P_CONST 255
+    PUT_P_CONST 2
+    PUT_P_CONST 0x01                        /* N28(SPACE_CHUNK) */
+    PUT_P_CONST 0x01
+    PUT_P_CONST 0x01
+    PUT_P_CONST 0x81
+    sub     r0, r0, #SPACE_CHUNK
+    b       25b
+
+26: PUT_P_CONST 255
+    PUT_P_CONST 2
+    sub     r0, r0, #249
+    PUT_P_N28 r0
+    PUT_P_CONST 249
+
+fiq_p_restore_return:
+    ldr     r13, =flux_fiq_state
+    ldr     lr, [r13, #FLUX_STATE_SAVE_LR]
+    ldr     r1, [r13, #FLUX_STATE_SAVE_R1]
+    ldr     r0, [r13, #FLUX_STATE_SAVE_R0]
+    subs    pc, lr, #4
+
+/* ---- No capture: a counter wrap, an index pulse, or both ----
+ * As fiq_no_capture, with the offset in memory. r13 = flux_fiq_state. */
+
+fiq_p_no_capture:
+    mvn     r12, #0xF00                     /* AIC_NEAR */
+    ldr     r12, [r12, #AIC_IPR]
+    tst     r12, #AIC_BIT_IRQ1
+    beq     fiq_p_restore_return
+
+    ldr     r0, [r8, #TC_CV]
+    ldr     r12, [r8, #TC_SR]
+    str     r12, [r13, #FLUX_STATE_SAVE_SR]
+    ldr     r1, [r13, #FLUX_STATE_OFFSET]
+    tst     r12, #TC_SR_LDRAS
+    bne     31f
+
+    tst     r12, #TC_SR_COVFS
+    beq     32f
+    tst     r0, #0x8000
+    addeq   r1, r1, #0x10000                /* wrapped before: count already restarted */
+    add     r0, r0, r1
+    addne   r1, r1, #0x10000                /* wrapped after */
+    b       33f
+
+31: tst     r12, #TC_SR_COVFS
+    addne   r1, r1, #0x10000                /* before the transition */
+    ldr     r0, [r8, #TC_RA]
+    bic     r12, r12, #TC_SR_COVFS
+    str     r12, [r13, #FLUX_STATE_SAVE_SR]
+32: add     r0, r0, r1
+
+33: cmp     r0, #SPACE_CHUNK
+    subhs   r0, r0, #SPACE_CHUNK
+    subhs   r1, r1, #SPACE_CHUNK
+    bhs     33b
+    str     r1, [r13, #FLUX_STATE_OFFSET]
+    orr     r11, r11, #P_SLOW
+
+    /* Queue it, unless the read loop is that far behind. */
+    ldr     r1, [r13, #FLUX_STATE_INDEX_COUNT]
+    ldr     r12, [r13, #FLUX_STATE_INDEX_TAKEN]
+    sub     r12, r1, r12
+    cmp     r12, #FLUX_INDEX_QUEUE_LEN
+    bhs     fiq_p_stop
+    and     r12, r1, #(FLUX_INDEX_QUEUE_LEN - 1)
+    add     r12, r13, r12, lsl #3
+    str     r0, [r12, #(FLUX_STATE_INDEX_QUEUE + 4)]
+
+    /* Its place: after the escape the next interval opens. */
+    mov     r0, r11, lsr #8
+    and     r0, r0, #0x7F                   /* width */
+    and     lr, r11, #0xFF                  /* bits waiting */
+    add     r0, r0, lr
+    cmp     r0, #8
+    add     r0, r9, #1
+    addhi   r0, r0, #1
+    cmp     r0, #FLUX_BUF_END
+    subhs   r0, r0, #FLUX_BUF_SIZE
+    str     r0, [r12, #FLUX_STATE_INDEX_QUEUE]
+    add     r1, r1, #1
+    str     r1, [r13, #FLUX_STATE_INDEX_COUNT]
+
+    mvn     r12, #0xF00
+    mov     r1, #AIC_BIT_IRQ1
+    str     r1, [r12, #AIC_ICCR]
+    ldr     r0, [r13, #FLUX_STATE_INDEX_MASK]
+    cmp     r0, #0
+    strne   r0, [r13, #FLUX_STATE_INDEX_MASKED]
+    strne   r1, [r12, #AIC_IDCR]
+
+    ldr     r12, [r13, #FLUX_STATE_SAVE_SR]
+    tst     r12, #TC_SR_LDRAS
+    bne     fiq_p_capture_unusual
+    b       fiq_p_restore_return
+
+/* ---- The index queue is full: stop capturing ---- */
+
+fiq_p_stop:
+    mov     r12, #1
+    str     r12, [r13, #FLUX_STATE_RING_FULL]
+    mov     r12, #0xFF
+    str     r12, [r8, #TC_IDR]
+    mvn     r12, #0xF00
+    mov     r1, #AIC_BIT_IRQ1
+    orr     r1, r1, #AIC_BIT_TC2
+    str     r1, [r12, #AIC_IDCR]
+    b       fiq_p_restore_return
+
+    .ltorg
+
 /* ---- Access to the handler's registers from C ----
  *
  * Called in supervisor mode. Each switches to FIQ mode for a few
@@ -344,6 +681,23 @@ flux_fiq_setup:
     mov     r9, r0
     mov     r10, #0
     mov     r11, r0
+    LEAVE_FIQ_MODE
+
+    .global flux_fiq_setup_packed
+flux_fiq_setup_packed:
+    ENTER_FIQ_MODE MODE_FIQ_MASKED          /* called with capture off */
+    ldr     r8, =0xFFFA0080                 /* timer/counter 2 */
+    mov     r9, r0
+    mov     r10, #0
+    mov     r11, r1
+    LEAVE_FIQ_MODE
+
+    .global flux_fiq_packed_bits
+flux_fiq_packed_bits:
+    ENTER_FIQ_MODE MODE_FIQ_MASKED          /* called with capture off */
+    and     r1, r11, #0xFF
+    str     r1, [r0]
+    mov     r0, r10
     LEAVE_FIQ_MODE
 
     .global flux_fiq_head

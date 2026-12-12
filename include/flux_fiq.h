@@ -18,6 +18,9 @@
 #define FLUX_STATE_SAVE_SR 28
 #define FLUX_STATE_INDEX_TAKEN 32 /* index pulses the read loop has put in the stream */
 #define FLUX_STATE_INDEX_QUEUE 36 /* index pulses waiting for the read loop */
+#define FLUX_STATE_OFFSET 100     /* packed encoding: ticks to add to the next interval */
+#define FLUX_STATE_TAIL 104       /* packed encoding: the read loop's position in the buffer */
+#define FLUX_STATE_SAVE_LR 108
 
 /* Index pulses the handler can record ahead of the read loop. The loop
  * takes them within microseconds; this only has to cover hard-sectored
@@ -26,6 +29,12 @@
 
 /* Longest cursor advance in one FLUXOP_SPACE; far below the 28-bit limit. */
 #define FLUX_SPACE_CHUNK 0x08000000
+
+/* Packed encoding (docs/spec/05-flux-capture.md, 5.6): the handler's
+ * control register, r11. Bits 0-7 count the bits waiting in r10, 8-14
+ * hold the code width, 15-24 the base; bit 31 sends the next capture down
+ * the slow path. */
+#define FLUX_PACKED_CONTROL(width, base) (((uint32_t)(base) << 15) | ((uint32_t)(width) << 8))
 
 #ifndef __ASSEMBLER__
 
@@ -50,6 +59,11 @@ typedef struct
         uint8_t *volatile position;
         volatile uint32_t ticks;
     } index_queue[FLUX_INDEX_QUEUE_LEN];
+
+    /* Packed encoding only. */
+    volatile int32_t offset;
+    uint8_t *volatile tail;
+    uint32_t save_lr;
 } flux_fiq_state_t;
 
 extern flux_fiq_state_t flux_fiq_state;
@@ -59,11 +73,25 @@ extern flux_fiq_state_t flux_fiq_state;
  * disabled. */
 void flux_fiq_setup(uint8_t *start);
 
+/* The same for the packed encoding: `control` from FLUX_PACKED_CONTROL.
+ * Use one of the _fiq_packed_N handlers, for code width N. */
+void flux_fiq_setup_packed(uint8_t *start, uint32_t control);
+
+void _fiq_handler(void);
+void _fiq_packed_4(void);
+void _fiq_packed_5(void);
+void _fiq_packed_6(void);
+
+/* Packed encoding, with the capture stopped: the bits not yet written
+ * to the buffer, the earliest in bit 0, and how many there are. */
+uint32_t flux_fiq_packed_bits(uint32_t *count);
+
 /* The handler's write pointer. */
 uint8_t *flux_fiq_head(void);
 
 /* Tells the handler how far the read loop has got: it stops capturing
- * rather than write past this point. */
+ * rather than write past this point. Standard encoding only: the packed
+ * handlers read flux_fiq_state.tail. */
 void flux_fiq_set_tail(uint8_t *tail);
 
 #endif /* __ASSEMBLER__ */
