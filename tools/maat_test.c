@@ -35,7 +35,12 @@ enum
     CMD_SINK_BYTES      = 19,
     CMD_GET_PIN         = 20,
     CMD_NOCLICK_STEP    = 22,
+
+    /* Ma'at extension (docs/spec/04-protocol.md, 4.8). */
+    CMD_MAAT_SET_FLUX_ENCODING = 0x80,
 };
+
+#define GETINFO_MAAT_EXTENSIONS 0x80u
 
 #define IO_TIMEOUT_MS 10000u
 #define CDC_SET_LINE_CODING 0x20u
@@ -281,38 +286,162 @@ static void do_bandwidth(uint32_t count)
     free(data);
 }
 
-static uint32_t read_n28(void)
-{
-    uint8_t b[4];
-
-    read_exact(b, 4, IO_TIMEOUT_MS);
-
-    return (b[0] >> 1) | (uint32_t)(b[1] & 0xFE) << 6 | (uint32_t)(b[2] & 0xFE) << 13 | (uint32_t)(b[3] & 0xFE) << 20;
-}
-
-/* READ_FLUX: decodes the stream as it arrives. `save` receives one
- * line per event: "F <ticks>" for a flux interval, "I <ticks since
- * previous flux>" for an index pulse. */
 /* Test hooks for do_read(): wait before collecting the stream (fills the
  * device's buffer), or abort after the ACK with BAUD_CLEAR_COMMS. */
 static unsigned read_stall_ms;
 static bool     read_abort;
 
+/* The stream encoding READ_FLUX uses: width 0 is Greaseweazle's, 4-6 the
+ * packed encoding (docs/spec/05-flux-capture.md, 5.6). Set by "pack",
+ * back to 0 on "clear" and "reset", as on the device. */
+static uint32_t pack_width, pack_base;
+
+enum
+{
+    HIST_BINS = 400
+};
+
+/* One READ_FLUX stream being decoded. */
+static struct
+{
+    FILE    *save, *raw;
+    uint64_t position, last_index;
+    uint32_t pending, flux_count, index_count, byte_count;
+    uint32_t shortest, longest;
+    uint32_t histogram[HIST_BINS];
+} rd;
+
+static uint8_t read_byte(void)
+{
+    uint8_t byte;
+
+    read_exact(&byte, 1, IO_TIMEOUT_MS);
+    rd.byte_count++;
+
+    if(rd.raw) fputc(byte, rd.raw);
+
+    return byte;
+}
+
+static uint32_t read_n28(void)
+{
+    uint8_t b[4];
+
+    for(int i = 0; i < 4; i++) b[i] = read_byte();
+
+    return (b[0] >> 1) | (uint32_t)(b[1] & 0xFE) << 6 | (uint32_t)(b[2] & 0xFE) << 13 | (uint32_t)(b[3] & 0xFE) << 20;
+}
+
+static void on_flux(uint32_t interval)
+{
+    interval += rd.pending;
+    rd.pending = 0;
+    rd.position += interval;
+    rd.flux_count++;
+
+    if(interval < rd.shortest) rd.shortest = interval;
+    if(interval > rd.longest) rd.longest = interval;
+
+    rd.histogram[interval < HIST_BINS ? interval : HIST_BINS - 1]++;
+
+    if(rd.save) fprintf(rd.save, "F %u\n", interval);
+}
+
+static void on_index(uint32_t value)
+{
+    uint64_t at = rd.position + rd.pending + value;
+
+    if(rd.index_count)
+        printf("  index %u: %.3f ms after the previous one\n", rd.index_count,
+               (at - rd.last_index) * 1000.0 / sample_freq);
+
+    if(rd.save) fprintf(rd.save, "I %u\n", rd.pending + value);
+
+    rd.last_index = at;
+    rd.index_count++;
+}
+
+/* One item in Greaseweazle's byte form, starting with `byte`. Returns 0
+ * at the end of the stream, 1 after a flux interval, 2 after an opcode. */
+static int read_byte_item(uint8_t byte)
+{
+    if(byte == 0) return 0;
+
+    if(byte == 255)
+    {
+        uint8_t  op    = read_byte();
+        uint32_t value = read_n28();
+
+        if(op == 1)
+            on_index(value);
+        else if(op == 2)
+            rd.pending += value;
+        else
+            printf("  unknown stream opcode %u\n", op);
+
+        return 2;
+    }
+
+    if(byte < 250)
+        on_flux(byte);
+    else
+        on_flux(250 + (byte - 250) * 255 + read_byte() - 1u);
+
+    return 1;
+}
+
+/* The packed encoding: codes, read only as they are needed (5.6.7). */
+static void read_packed_stream(void)
+{
+    const uint32_t esc = (1u << pack_width) - 1u;
+    uint32_t       acc = 0, bits = 0;
+
+    for(;;)
+    {
+        uint32_t code;
+        int      item;
+
+        while(bits < pack_width)
+        {
+            acc |= (uint32_t)read_byte() << bits;
+            bits += 8;
+        }
+
+        code = acc & esc;
+        acc >>= pack_width;
+        bits -= pack_width;
+
+        if(code != esc)
+        {
+            on_flux(pack_base + code);
+
+            continue;
+        }
+
+        if(acc != 0) printf("  non-zero padding after ESC: 0x%02X\n", acc);
+
+        acc  = 0;
+        bits = 0;
+
+        while((item = read_byte_item(read_byte())) == 2);
+
+        if(item == 0) return;
+    }
+}
+
+/* READ_FLUX: decodes the stream as it arrives. `save` receives one
+ * line per event: "F <ticks>" for a flux interval, "I <ticks since
+ * previous flux>" for an index pulse. */
 static void do_read(uint32_t revolutions, uint32_t ticks, FILE *save, FILE *raw)
 {
-    enum
-    {
-        HIST_BINS = 400
-    };
+    uint8_t args[10];
+    double  begin = now_seconds();
 
-    static uint32_t histogram[HIST_BINS];
-    uint8_t         args[10];
-    uint64_t        position = 0, last_index = 0;
-    uint32_t        pending = 0, flux_count = 0, index_count = 0, byte_count = 0;
-    uint32_t        shortest = UINT32_MAX, longest = 0;
-    double          begin = now_seconds();
+    memset(&rd, 0, sizeof(rd));
+    rd.save     = save;
+    rd.raw      = raw;
+    rd.shortest = UINT32_MAX;
 
-    memset(histogram, 0, sizeof(histogram));
     put32(args, ticks);
     args[4] = (uint8_t)(revolutions ? revolutions + 1 : 0);
     args[5] = 0;
@@ -331,88 +460,57 @@ static void do_read(uint32_t revolutions, uint32_t ticks, FILE *save, FILE *raw)
         return;
     }
 
-    for(;;)
-    {
-        uint8_t  byte, extra;
-        uint32_t interval;
-
-        read_exact(&byte, 1, IO_TIMEOUT_MS);
-        byte_count++;
-
-        if(raw) fputc(byte, raw);
-
-        if(byte == 0) break;
-
-        if(byte == 255)
-        {
-            uint8_t  op;
-            uint32_t value;
-
-            read_exact(&op, 1, IO_TIMEOUT_MS);
-            value = read_n28();
-            byte_count += 5;
-
-            if(op == 1)
-            {
-                uint64_t at = position + pending + value;
-
-                if(index_count)
-                    printf("  index %u: %.3f ms after the previous one\n", index_count,
-                           (at - last_index) * 1000.0 / sample_freq);
-
-                if(save) fprintf(save, "I %u\n", pending + value);
-
-                last_index = at;
-                index_count++;
-            }
-            else if(op == 2)
-                pending += value;
-            else
-                printf("  unknown stream opcode %u\n", op);
-
-            continue;
-        }
-
-        if(byte < 250)
-            interval = byte;
-        else
-        {
-            read_exact(&extra, 1, IO_TIMEOUT_MS);
-            byte_count++;
-            interval = 250 + (byte - 250) * 255 + extra - 1;
-        }
-
-        interval += pending;
-        pending = 0;
-        position += interval;
-        flux_count++;
-
-        if(interval < shortest) shortest = interval;
-        if(interval > longest) longest = interval;
-
-        histogram[interval < HIST_BINS ? interval : HIST_BINS - 1]++;
-
-        if(save) fprintf(save, "F %u\n", interval);
-    }
+    if(pack_width)
+        read_packed_stream();
+    else
+        while(read_byte_item(read_byte()) != 0);
 
     double elapsed = now_seconds() - begin;
 
-    printf("  %u flux transitions, %u index pulses, %u stream bytes in %.3f s (%.1f kB/s)\n", flux_count, index_count,
-           byte_count, elapsed, byte_count / elapsed / 1000);
-    printf("  stream covers %.3f ms; shortest interval %u ticks, longest %u ticks\n", position * 1000.0 / sample_freq,
-           flux_count ? shortest : 0, longest);
+    printf("  %u flux transitions, %u index pulses, %u stream bytes in %.3f s (%.1f kB/s, %.3f bytes per "
+           "transition)\n",
+           rd.flux_count, rd.index_count, rd.byte_count, elapsed, rd.byte_count / elapsed / 1000,
+           rd.flux_count ? (double)rd.byte_count / rd.flux_count : 0.0);
+    printf("  stream covers %.3f ms; shortest interval %u ticks, longest %u ticks\n",
+           rd.position * 1000.0 / sample_freq, rd.flux_count ? rd.shortest : 0, rd.longest);
 
     /* Histogram peaks: local maxima holding at least 1% of the samples. */
     for(int i = 2; i < HIST_BINS - 2; i++)
     {
-        uint32_t around = histogram[i - 2] + histogram[i - 1] + histogram[i] + histogram[i + 1] + histogram[i + 2];
+        uint32_t *h      = rd.histogram;
+        uint32_t  around = h[i - 2] + h[i - 1] + h[i] + h[i + 1] + h[i + 2];
 
-        if(histogram[i] >= histogram[i - 1] && histogram[i] > histogram[i + 1] && histogram[i] >= histogram[i - 2] &&
-           histogram[i] >= histogram[i + 2] && around * 100ull >= flux_count && flux_count)
+        if(h[i] >= h[i - 1] && h[i] > h[i + 1] && h[i] >= h[i - 2] && h[i] >= h[i + 2] &&
+           around * 100ull >= rd.flux_count && rd.flux_count)
             printf("  peak at %3d ticks (%.3f us): %u within +-2 ticks\n", i, i * 1e6 / sample_freq, around);
     }
 
     report("GET_FLUX_STATUS", command(CMD_GET_FLUX_STATUS, NULL, 0));
+}
+
+/* GET_INFO 0x80: Ma'at's extensions (04-protocol.md, 4.8.3). */
+static void do_ext(void)
+{
+    uint8_t idx = GETINFO_MAAT_EXTENSIONS;
+    uint8_t info[32];
+
+    if(report("GET_INFO(0x80)", command(CMD_GET_INFO, &idx, 1)) != 0) return;
+
+    read_exact(info, sizeof(info), IO_TIMEOUT_MS);
+    printf("  magic %.4s ext_version=%u features=0x%04X packed_widths=0x%02X max_base=%u\n", (const char *)info,
+           info[4], info[6] | info[7] << 8, info[8], info[10] | info[11] << 8);
+    printf("  encoding=%s width=%u base=%u\n", info[12] ? "packed" : "standard", info[13], info[14] | info[15] << 8);
+}
+
+/* MAAT_SET_FLUX_ENCODING: width 0 is the standard encoding. */
+static void do_pack(uint32_t width, uint32_t base)
+{
+    uint8_t args[4] = {width ? 1 : 0, (uint8_t)width, (uint8_t)base, (uint8_t)(base >> 8)};
+
+    if(report("MAAT_SET_FLUX_ENCODING", command(CMD_MAAT_SET_FLUX_ENCODING, args, 4)) != 0) return;
+
+    pack_width = width;
+    pack_base  = base;
 }
 
 static void usage(void)
@@ -436,6 +534,9 @@ static void usage(void)
           "  stall <ms>            make later reads wait before collecting data\n"
           "  abortnext             make the next read stop after its first bytes\n"
           "  status                GET_FLUX_STATUS\n"
+          "  ext                   GET_INFO 0x80 (Ma'at extensions)\n"
+          "  pack <w> <base>       packed flux encoding for later reads (w = 4, 5, 6)\n"
+          "  pack off              back to Greaseweazle's encoding\n"
           "  bw <bytes>            SOURCE_BYTES and SINK_BYTES throughput\n"
           "  raw <cmd> [bytes...] ; send any command, print ACK and pending bytes\n"
           "  clear                 BAUD_CLEAR_COMMS then BAUD_NORMAL\n"
@@ -579,6 +680,24 @@ int main(int argc, char **argv)
         }
         else if(!strcmp(action, "abortnext"))
             read_abort = true;
+        else if(!strcmp(action, "ext"))
+            do_ext();
+        else if(!strcmp(action, "pack"))
+        {
+            NEED(1);
+
+            if(!strcmp(argv[i + 1], "off"))
+            {
+                do_pack(0, 0);
+                i++;
+            }
+            else
+            {
+                NEED(2);
+                do_pack(ARG(1), ARG(2));
+                i += 2;
+            }
+        }
         else if(!strcmp(action, "status"))
             report("GET_FLUX_STATUS", command(CMD_GET_FLUX_STATUS, NULL, 0));
         else if(!strcmp(action, "bw"))
@@ -631,10 +750,13 @@ int main(int argc, char **argv)
                     break;
             }
 
+            pack_width = pack_base = 0; /* the device went back to the standard encoding */
             printf("clear comms: done\n");
         }
         else if(!strcmp(action, "reset"))
-            report("RESET", command(CMD_RESET, NULL, 0));
+        {
+            if(report("RESET", command(CMD_RESET, NULL, 0)) == 0) pack_width = pack_base = 0;
+        }
         else if(!strcmp(action, "sleep"))
         {
             NEED(1);
